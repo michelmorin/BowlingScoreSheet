@@ -166,3 +166,40 @@ test('a reset fails quietly when the browser blocks storage', () => {
   assert.doesNotThrow(() => clearAutoSave(blocked));
   assert.doesNotThrow(() => clearAutoSave(undefined));
 });
+
+// Ten-pin Score Files from issue #6.
+const TEN_PINS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+const tenPinFile = (games) =>
+  JSON.stringify({ version: 1, variant: 'ten-pin', date: '2026-11-28', player: '', games });
+const tenPinGame = (frames) => [...frames, ...Array.from({ length: 10 - frames.length }, () => [])];
+
+test('a ten-pin Score File imports back with its Variant', () => {
+  let sheet = createScoreSheet({ date: '2026-11-28', variant: 'ten-pin' });
+  sheet = next(tap(sheet, ...TEN_PINS)); // Strike
+  sheet = next(tap(sheet, 0, 1, 9)); // 3 on Frame 2's first Ball
+  const imported = parseScoreFile(toScoreFile(sheet));
+  assert.equal(imported.variant, 'ten-pin');
+  assert.deepEqual(imported.games, sheet.games);
+  assert.deepEqual(imported.cursor, { game: 0, frame: 1, ball: 1 });
+});
+
+test('a ten-pin Score File is checked against ten-pin rules', () => {
+  // Pin 10 (position 9) exists in ten-pin but not five-pin.
+  assert.deepEqual(parseScoreFile(tenPinFile([tenPinGame([[[9]]])])).games[0][0], [[9]]);
+  rejects(scoreFile({ games: [tenPinGame([[[9]]])] }), /Ball 1 does not list pins that exist/);
+
+  rejects(tenPinFile([tenPinGame([[[10]]])]), /Ball 1 does not list pins that exist/);
+  // A third Ball in an open Frame, and in an open tenth Frame.
+  rejects(tenPinFile([tenPinGame([[[0], [1], [2]]])]), /Frame 1 has Balls that could not have been bowled/);
+  rejects(tenPinFile([[...Array(9).fill([[], []]), [[0], [1], [2]]]]), /Frame 10 has Balls that could not have been bowled/);
+  // A Spare in the tenth Frame earns its third Ball.
+  const spare = [...Array(9).fill([[], []]), [[0, 1, 2, 3, 4], [5, 6, 7, 8, 9], [0]]];
+  assert.deepEqual(parseScoreFile(tenPinFile([spare])).games[0][9], spare[9]);
+});
+
+test('an imported finished ten-pin Game resumes on its last Ball', () => {
+  let sheet = createScoreSheet({ date: '2026-11-28', variant: 'ten-pin' });
+  for (let ball = 0; ball < 20; ball++) sheet = next(sheet); // twenty Misses: an open tenth Frame
+  assert.deepEqual(sheet.games[0][9], [[], []]);
+  assert.deepEqual(parseScoreFile(toScoreFile(sheet)).cursor, { game: 0, frame: 9, ball: 1 });
+});

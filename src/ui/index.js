@@ -17,15 +17,33 @@ import {
   allGamesTotal,
   setPlayer,
   setDate,
+  setVariant,
+  canChooseVariant,
   PLAYER_MAX_LENGTH,
 } from '../state/index.js';
 import { toScoreFile, parseScoreFile, scoreFileName, ScoreFileError, autoSave, restoreAutoSave, clearAutoSave } from '../storage/index.js';
 import fivePinImage from '../assets/five-pin.gif';
+import tenPinImage from '../assets/ten-pin.png';
 
-const PIN_NAMES = ['Left 2', 'Left 3', 'Head pin', 'Right 3', 'Right 2'];
-// The pin drawn on the deck, per Variant (ten-pin adds its own in #6).
-const PIN_IMAGES = { 'five-pin': fivePinImage };
-const STATUS_NAMES ={ standing: 'standing', down: 'down', earlier: 'down on an earlier Ball' };
+// Each Variant's name, pin names, and the pin image drawn on its deck with
+// that image's width and height.
+const VARIANT_VIEWS = {
+  'five-pin': {
+    name: 'Five-pin',
+    pinNames: ['Left 2', 'Left 3', 'Head pin', 'Right 3', 'Right 2'],
+    image: fivePinImage,
+    width: 155,
+    height: 335,
+  },
+  'ten-pin': {
+    name: 'Ten-pin',
+    pinNames: Array.from({ length: 10 }, (_, index) => (index === 0 ? 'Head pin' : `Pin ${index + 1}`)),
+    image: tenPinImage,
+    width: 512,
+    height: 1733,
+  },
+};
+const STATUS_NAMES = { standing: 'standing', down: 'down', earlier: 'down on an earlier Ball' };
 const BALLS_SHOWN = 3;
 
 // Create an element with attributes/properties and children (nodes or text).
@@ -112,6 +130,12 @@ export function mount(root) {
       e.target.value = state.date;
     },
   });
+  // Chosen once per Score Sheet: locked from the first Ball until Reset.
+  const variant = h(
+    'select',
+    { id: 'variant', onchange: (e) => update(setVariant)(e.target.value) },
+    ...Object.entries(VARIANT_VIEWS).map(([value, { name }]) => h('option', { value }, name)),
+  );
   const header = h(
     'header',
     { class: 'sheet-header' },
@@ -119,28 +143,38 @@ export function mount(root) {
     h(
       'div',
       { class: 'fields' },
-      h('label', { class: 'field' }, h('span', {}, 'Player'), player),
+      h('label', { class: 'field player' }, h('span', {}, 'Player'), player),
       h('label', { class: 'field' }, h('span', {}, 'Date'), date),
+      h('label', { class: 'field' }, h('span', {}, 'Variant'), variant),
     ),
   );
 
-  // Pin deck: one button per pin, laid out as the pins stand.
+  // Pin deck: one button per pin, laid out as the pins stand. Rebuilt in
+  // render() when the Variant changes.
   const where = h('p', { class: 'where', 'aria-live': 'polite' });
-  const pins = pinDeck(state).map((pin, index) =>
-    h(
-      'button',
-      { type: 'button', class: `pin pin-${index}`, onclick: () => update(togglePin)(index) },
-      h('img', { src: PIN_IMAGES[state.variant], alt: '', width: 155, height: 335, draggable: false }),
-      h('span', { class: 'pin-value' }, String(pin.value)),
-    ),
-  );
+  const pinBox = h('div', { class: 'pins' });
+  let pins = [];
+  function buildPins() {
+    const { image, width, height } = VARIANT_VIEWS[state.variant];
+    pins = pinDeck(state).map((pin, index) =>
+      h(
+        'button',
+        { type: 'button', class: `pin pin-${index}`, onclick: () => update(togglePin)(index) },
+        h('img', { src: image, alt: '', width, height, draggable: false }),
+        h('span', { class: 'pin-value' }, String(pin.value)),
+      ),
+    );
+    pinBox.className = `pins ${state.variant}`;
+    pinBox.dataset.variant = state.variant;
+    pinBox.replaceChildren(...pins);
+  }
   const prevButton = h('button', { type: 'button', class: 'step', onclick: update(previous) }, icon('previous'), 'Previous');
   const nextButton = h('button', { type: 'button', class: 'step step-next', onclick: update(next) }, 'Next', icon('next'));
   const deck = h(
     'section',
     { class: 'deck', 'aria-label': 'Pin deck' },
     where,
-    h('div', { class: 'pins' }, ...pins),
+    pinBox,
     h('div', { class: 'steps' }, prevButton, nextButton),
   );
 
@@ -185,7 +219,7 @@ export function mount(root) {
     fileMessage.textContent = '';
     if (!window.confirm('Clear this Score Sheet and start a new one? Export a Score File first to keep it.')) return;
     clearAutoSave(storage);
-    showScoreSheet(createScoreSheet({ date: todayISO() }));
+    showScoreSheet(createScoreSheet({ date: todayISO(), variant: state.variant }));
   }
 
   // Put a whole new Score Sheet on screen, header fields included.
@@ -226,6 +260,9 @@ export function mount(root) {
 
   function render() {
     const { game, frame, ball } = state.cursor;
+    variant.value = state.variant;
+    variant.disabled = !canChooseVariant(state);
+    if (pinBox.dataset.variant !== state.variant) buildPins();
     where.textContent = `Game ${game + 1} · Frame ${frame + 1} · Ball ${ball + 1}`;
 
     pinDeck(state).forEach(({ status }, index) => {
@@ -233,7 +270,7 @@ export function mount(root) {
       button.dataset.status = status;
       button.disabled = status === 'earlier';
       button.setAttribute('aria-pressed', String(status === 'down'));
-      button.setAttribute('aria-label', `${PIN_NAMES[index]}, ${STATUS_NAMES[status]}`);
+      button.setAttribute('aria-label', `${VARIANT_VIEWS[state.variant].pinNames[index]}, ${STATUS_NAMES[status]}`);
     });
     prevButton.disabled = previous(state) === state;
     nextButton.disabled = next(state) === state;
@@ -245,7 +282,7 @@ export function mount(root) {
   }
 
   function renderGame(frames, gameIndex) {
-    const scores = scoreOf(frames);
+    const scores = scoreOf(frames, state.variant);
     return h(
       'article',
       { class: 'game' },
@@ -253,7 +290,7 @@ export function mount(root) {
         'h2',
         {},
         `Game ${gameIndex + 1}`,
-        h('span', { class: 'game-total', 'aria-label': 'Total' }, String(gameTotal(frames))),
+        h('span', { class: 'game-total', 'aria-label': 'Total' }, String(gameTotal(frames, state.variant))),
       ),
       h('ol', { class: 'frames' }, ...frames.map((balls, frameIndex) => renderFrame(balls, scores[frameIndex], gameIndex, frameIndex))),
     );
@@ -262,7 +299,7 @@ export function mount(root) {
   function renderFrame(balls, { total, totalSoFar }, gameIndex, frameIndex) {
     const { cursor } = state;
     const current = cursor.game === gameIndex && cursor.frame === frameIndex;
-    const marks = ballMarks(balls);
+    const marks = ballMarks(balls, state.variant);
     const boxes = Array.from({ length: BALLS_SHOWN }, (_, ballIndex) =>
       h('span', { class: current && cursor.ball === ballIndex ? 'ball current' : 'ball' }, marks[ballIndex] ?? ''),
     );

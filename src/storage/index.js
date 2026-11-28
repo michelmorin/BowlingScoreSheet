@@ -35,7 +35,7 @@ export function parseScoreFile(text) {
     throw new ScoreFileError(`This Score File's Player name is not text of up to ${PLAYER_MAX_LENGTH} characters.`);
   }
   if (!Array.isArray(games) || games.length === 0) throw new ScoreFileError('This Score File has no Games.');
-  return restoreScoreSheet({ date, player, variant, games: games.map(readGame) });
+  return restoreScoreSheet({ date, player, variant, games: games.map((frames, gameIndex) => readGame(frames, gameIndex, variant)) });
 }
 
 // A real YYYY-MM-DD calendar date, as an <input type="date"> gives.
@@ -48,17 +48,17 @@ function isCalendarDate(date) {
 
 // A Game's ten Frames, each Ball's pins in order, or a ScoreFileError
 // naming the first Frame or Ball that could not have been bowled.
-function readGame(frames, gameIndex) {
+function readGame(frames, gameIndex, variant) {
   const game = `Game ${gameIndex + 1}`;
   if (!Array.isArray(frames) || frames.length !== FRAMES) throw new ScoreFileError(`${game} does not have ten Frames.`);
   return frames.map((balls, frameIndex) => {
     const where = `${game}, Frame ${frameIndex + 1}`;
     if (!Array.isArray(balls)) throw new ScoreFileError(`${where} is not a list of Balls.`);
     const frame = balls.map((ball, ballIndex) => {
-      if (!isBall(ball)) throw new ScoreFileError(`${where}, Ball ${ballIndex + 1} does not list pins that exist, each once.`);
+      if (!isBall(ball, variant)) throw new ScoreFileError(`${where}, Ball ${ballIndex + 1} does not list pins that exist, each once.`);
       return [...ball].sort((a, b) => a - b); // not toSorted(): Safari 16+ only
     });
-    if (!isPossibleFrame(frame, frameIndex)) throw new ScoreFileError(`${where} has Balls that could not have been bowled.`);
+    if (!isPossibleFrame(frame, frameIndex, variant)) throw new ScoreFileError(`${where} has Balls that could not have been bowled.`);
     return frame;
   });
 }

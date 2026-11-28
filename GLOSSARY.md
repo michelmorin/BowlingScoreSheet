@@ -1,6 +1,6 @@
 # Bowling Score Sheet
 
-A live scoring aid for bowling. A Player's Balls are entered as they are bowled, and Frame Scores and Totals are calculated. Five-pin is the original variant; ten-pin is planned as an option.
+A live scoring aid for bowling. A Player's Balls are entered as they are bowled, and Frame Scores and Totals are calculated. Five-pin is the original variant; ten-pin is the other option.
 
 ## Language
 
@@ -17,7 +17,7 @@ The single person a **Score Sheet** belongs to. Their name is optional and shown
 _Avoid_: Bowler, team member
 
 **Frame**:
-One of the ten turns a **Player** takes in a **Game**, with up to three **Balls**. In the tenth **Frame**, a **Strike** or **Spare** earns bonus **Balls** instead of a bonus added from a later **Frame**.
+One of the ten turns a **Player** takes in a **Game**: up to three **Balls** in five-pin, up to two in ten-pin (three in the tenth **Frame** after a **Strike** or **Spare**). In the tenth **Frame**, a **Strike** or **Spare** earns bonus **Balls** instead of a bonus added from a later **Frame**.
 _Avoid_: Turn, box
 
 **Ball**:
@@ -35,11 +35,11 @@ The raw value of the pins knocked down by a **Ball**, before any bonus.
 _Avoid_: Pins, points
 
 **Strike**:
-Knocking down all pins with the first **Ball** of a **Frame**. In five-pin this is worth 15, and the next two **Balls** are added as a bonus.
+Knocking down all pins with the first **Ball** of a **Frame**. It is worth all the pins (15 in five-pin, 10 in ten-pin), and the next two **Balls** are added as a bonus.
 _Avoid_: X
 
 **Spare**:
-Knocking down all pins with two **Balls** of a **Frame**. In five-pin the next one **Ball** is added as a bonus.
+Knocking down all pins with two **Balls** of a **Frame**. It is worth all the pins, and the next one **Ball** is added as a bonus.
 _Avoid_: Cover
 
 **Frame Score**:
@@ -50,10 +50,10 @@ The **Player's** cumulative score through a **Frame**; the last **Frame's** Tota
 _Avoid_: Running score
 
 **Total so far**:
-A **Total** for a **Game** in progress: every **Ball** bowled counts, and a **Strike** or **Spare** counts its bonus **Balls** bowled so far. Two **Strikes** alone give 30 then 45. It becomes the **Total** once every **Ball** it waits on is bowled, and is shown dimmed until then.
+A **Total** for a **Game** in progress: every **Ball** bowled counts, and a **Strike** or **Spare** counts its bonus **Balls** bowled so far. Two five-pin **Strikes** alone give 30 then 45; two ten-pin **Strikes** give 20 then 30. It becomes the **Total** once every **Ball** it waits on is bowled, and is shown dimmed until then.
 
 **Variant**:
-The set of scoring rules in use, either five-pin or ten-pin. Chosen once per **Score Sheet**.
+The set of scoring rules in use, either five-pin (five pins worth 2, 3, 5, 3, 2) or ten-pin (ten pins worth 1 each). Chosen once per **Score Sheet**, before its first **Ball**.
 _Avoid_: Mode, game type
 
 ## Saving
