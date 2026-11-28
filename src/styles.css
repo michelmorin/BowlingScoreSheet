@@ -9,6 +9,7 @@
   --accent: #2456d6;
   --accent-text: #ffffff;
   --accent-soft: #e3eafc;
+  --error: #b42318;
   --radius: 12px;
   --tap: 48px;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -25,6 +26,7 @@
     --accent: #7aa2ff;
     --accent-text: #0d1426;
     --accent-soft: #23304f;
+    --error: #ff8a80;
   }
 }
 
@@ -375,4 +377,36 @@ button:disabled {
     position: sticky;
     top: 16px;
   }
+}
+
+/* Score File: export and import. */
+.file-buttons {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.file-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--tap);
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-weight: 600;
+}
+
+.file-button.reset {
+  color: var(--error);
+}
+
+.file-message {
+  margin: 8px 0 0;
+  color: var(--error);
+}
+
+.file-message:empty {
+  display: none;
 }

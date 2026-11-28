@@ -41,7 +41,13 @@ export function todayISO(now = new Date()) {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
-const FRAMES = 10;
+// The Variants a Score Sheet can use (ten-pin lands in #6).
+export const VARIANTS = ['five-pin'];
+
+// The longest Player name the Score Sheet takes.
+export const PLAYER_MAX_LENGTH = 60;
+
+export const FRAMES = 10;
 const BALLS_PER_FRAME = 3;
 const emptyGame = () => Array.from({ length: FRAMES }, () => []);
 
@@ -55,6 +61,20 @@ export function createScoreSheet({ date }) {
     games: [emptyGame()],
     cursor: { game: 0, frame: 0, ball: 0 },
   };
+}
+
+// A Score Sheet rebuilt from saved parts (a Score File or auto-save), on
+// the next Ball to bowl in its last Game, or that Game's last Ball once
+// it is finished.
+export function restoreScoreSheet({ date, player, variant, games }) {
+  const game = games.length - 1;
+  const frames = games[game];
+  const frame = frames.findIndex((balls, frameIndex) => !isComplete(balls, frameIndex));
+  const cursor =
+    frame === -1
+      ? { game, frame: FRAMES - 1, ball: frames[FRAMES - 1].length - 1 }
+      : { game, frame, ball: frames[frame].length };
+  return { date, player, variant, games, cursor };
 }
 
 const currentFrame = ({ games, cursor }) => games[cursor.game][cursor.frame];
@@ -82,6 +102,22 @@ function ballsInFrame(frame, frameIndex) {
   if (frameIndex === FRAMES - 1) return BALLS_PER_FRAME;
   const cleared = walkRacks(frame).findIndex((step) => step.cleared);
   return cleared === -1 ? BALLS_PER_FRAME : cleared + 1;
+}
+
+// Whether a value is a Ball: a list of distinct pin positions.
+export const isBall = (ball) =>
+  Array.isArray(ball) &&
+  ball.every((pin) => Number.isInteger(pin) && pin >= 0 && pin < PIN_COUNT) &&
+  new Set(ball).size === ball.length;
+
+// Whether a Frame's Balls (each passing isBall) could have been bowled: no
+// pin knocked down twice on one rack, and no more Balls than the Frame takes.
+export function isPossibleFrame(frame, frameIndex) {
+  if (frame.length > ballsInFrame(frame, frameIndex)) return false;
+  return frame.every((ball, index) => {
+    const down = downBefore(frame, index);
+    return ball.every((pin) => !down.includes(pin));
+  });
 }
 
 // Knock a pin down on the current Ball, or stand it back up. Pins already

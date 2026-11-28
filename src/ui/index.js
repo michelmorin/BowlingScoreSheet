@@ -17,7 +17,9 @@ import {
   allGamesTotal,
   setPlayer,
   setDate,
+  PLAYER_MAX_LENGTH,
 } from '../state/index.js';
+import { toScoreFile, parseScoreFile, scoreFileName, ScoreFileError, autoSave, restoreAutoSave, clearAutoSave } from '../storage/index.js';
 import fivePinImage from '../assets/five-pin.gif';
 
 const PIN_NAMES = ['Left 2', 'Left 3', 'Head pin', 'Right 3', 'Right 2'];
@@ -44,6 +46,9 @@ const ICONS = {
   previous: 'M15 6l-6 6 6 6',
   next: 'M9 6l6 6-6 6',
   add: 'M12 5v14M5 12h14',
+  export: 'M12 4v11M7 10l5 5 5-5M5 20h14',
+  import: 'M12 20V9M7 14l5-5 5 5M5 4h14',
+  reset: 'M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4',
 };
 
 function icon(name) {
@@ -58,12 +63,31 @@ function icon(name) {
   return svg;
 }
 
+// window.localStorage, or undefined where the browser refuses access to it.
+function browserStorage() {
+  try {
+    return window.localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
+// Larger than any real Score Sheet; refused before it is read.
+const SCORE_FILE_MAX_BYTES = 1_000_000;
+
 export function mount(root) {
-  let state = createScoreSheet({ date: todayISO() });
+  const storage = browserStorage();
+  // Carry on from the auto-saved Score Sheet after a reload (ADR-0001).
+  let state = restoreAutoSave(storage) ?? createScoreSheet({ date: todayISO() });
+  // Replace the Score Sheet and auto-save it.
+  const setState = (changed) => {
+    state = changed;
+    autoSave(state, storage);
+  };
   const update = (change) => (...args) => {
     const changed = change(state, ...args);
     if (changed === state) return;
-    state = changed;
+    setState(changed);
     render();
   };
 
@@ -73,8 +97,9 @@ export function mount(root) {
     type: 'text',
     autocomplete: 'off',
     placeholder: 'Optional',
-    maxLength: 60,
-    oninput: (e) => (state = setPlayer(state, e.target.value)),
+    maxLength: PLAYER_MAX_LENGTH,
+    value: state.player,
+    oninput: (e) => setState(setPlayer(state, e.target.value)),
   });
   const date = h('input', {
     id: 'date',
@@ -83,7 +108,7 @@ export function mount(root) {
     value: state.date,
     onchange: (e) => {
       // A cleared date falls back to today, on screen as well as in state.
-      state = setDate(state, e.target.value || todayISO());
+      setState(setDate(state, e.target.value || todayISO()));
       e.target.value = state.date;
     },
   });
@@ -131,7 +156,73 @@ export function mount(root) {
   );
   const addGameButton = h('button', { type: 'button', class: 'add-game', onclick: update(addGame) }, icon('add'), 'Add Game');
 
-  root.replaceChildren(header, deck, h('section', { class: 'sheet', 'aria-label': 'Score Sheet' }, games, allGames, addGameButton));
+  // Score File: export to keep the Score Sheet, import to restore one.
+  const fileMessage = h('p', { class: 'file-message', role: 'alert' });
+  const fileInput = h('input', {
+    type: 'file',
+    accept: '.json,application/json',
+    hidden: true,
+    onchange: () => importScoreFile(fileInput.files[0]),
+  });
+  const exportButton = h('button', { type: 'button', class: 'file-button', onclick: exportScoreFile }, icon('export'), 'Export');
+  const importButton = h('button', { type: 'button', class: 'file-button', onclick: () => fileInput.click() }, icon('import'), 'Import');
+  const resetButton = h('button', { type: 'button', class: 'file-button reset', onclick: reset }, icon('reset'), 'Reset');
+  const scoreFile = h(
+    'section',
+    { class: 'score-file', 'aria-label': 'Score File' },
+    h('div', { class: 'file-buttons' }, exportButton, importButton, resetButton, fileInput),
+    fileMessage,
+  );
+
+  root.replaceChildren(
+    header,
+    deck,
+    h('section', { class: 'sheet', 'aria-label': 'Score Sheet' }, games, allGames, addGameButton, scoreFile),
+  );
+
+  // Throw the Score Sheet away, auto-save included, and start a new one.
+  function reset() {
+    fileMessage.textContent = '';
+    if (!window.confirm('Clear this Score Sheet and start a new one? Export a Score File first to keep it.')) return;
+    clearAutoSave(storage);
+    showScoreSheet(createScoreSheet({ date: todayISO() }));
+  }
+
+  // Put a whole new Score Sheet on screen, header fields included.
+  function showScoreSheet(sheet) {
+    state = sheet;
+    player.value = state.player;
+    date.value = state.date;
+    render();
+  }
+
+  function exportScoreFile() {
+    fileMessage.textContent = '';
+    const url = URL.createObjectURL(new Blob([toScoreFile(state)], { type: 'application/json' }));
+    h('a', { href: url, download: scoreFileName(state) }).click();
+    // Revoked late: iOS Safari fails the download if the URL goes too soon.
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
+
+  async function importScoreFile(file) {
+    fileInput.value = ''; // choosing the same file again still fires change
+    fileMessage.textContent = '';
+    if (!file) return;
+    if (file.size > SCORE_FILE_MAX_BYTES) {
+      fileMessage.textContent = 'This file is too large to be a Score File.';
+      return;
+    }
+    let imported;
+    try {
+      imported = parseScoreFile(await file.text());
+    } catch (error) {
+      fileMessage.textContent = error instanceof ScoreFileError ? error.message : 'This file could not be read.';
+      return;
+    }
+    if (!window.confirm('Replace the current Score Sheet with the one in this Score File?')) return;
+    setState(imported);
+    showScoreSheet(state);
+  }
 
   function render() {
     const { game, frame, ball } = state.cursor;
