@@ -76,7 +76,11 @@ export function mount(root) {
     type: 'date',
     required: true,
     value: state.date,
-    onchange: (e) => (state = setDate(state, e.target.value || todayISO())),
+    onchange: (e) => {
+      // A cleared date falls back to today, on screen as well as in state.
+      state = setDate(state, e.target.value || todayISO());
+      e.target.value = state.date;
+    },
   });
   const header = h(
     'header',
@@ -122,6 +126,7 @@ export function mount(root) {
       button.setAttribute('aria-label', `${PIN_NAMES[index]}, ${STATUS_NAMES[status]}`);
     });
     prevButton.disabled = previous(state) === state;
+    nextButton.disabled = next(state) === state;
 
     games.replaceChildren(...state.games.map(renderGame));
   }
@@ -150,7 +155,8 @@ export function mount(root) {
       h('span', { class: current && cursor.ball === ballIndex ? 'ball current' : 'ball' }, marks[ballIndex] ?? ''),
     );
     const target = { game: gameIndex, frame: frameIndex };
-    const label = `Frame ${frameIndex + 1}${marks.length ? `, Balls ${marks.join(' ')}` : ''}${total === null ? '' : `, Total ${total}`}`;
+    const totalText = total === null ? '' : String(total);
+    const label = `Frame ${frameIndex + 1}${marks.length ? `, Balls ${marks.join(' ')}` : ''}${totalText && `, Total ${totalText}`}`;
     return h(
       'li',
       {},
@@ -166,7 +172,7 @@ export function mount(root) {
         },
         h('span', { class: 'frame-number' }, String(frameIndex + 1)),
         h('span', { class: 'balls' }, ...boxes),
-        h('span', { class: 'total' }, total === null ? '' : String(total)),
+        h('span', { class: 'total' }, totalText),
       ),
     );
   }

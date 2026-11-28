@@ -6,7 +6,7 @@ import { scoreGame } from '../scoring/index.js';
 // A Ball is the list of pin positions it knocked down (empty for a Miss);
 // a Frame is the list of its Balls bowled so far. Positions index PIN_VALUES.
 export const PIN_VALUES = [2, 3, 5, 3, 2]; // five-pin, left to right
-const ALL_PINS = PIN_VALUES.length;
+const PIN_COUNT = PIN_VALUES.length;
 
 const pinfall = (ball) => ball.reduce((sum, pin) => sum + PIN_VALUES[pin], 0);
 
@@ -17,7 +17,7 @@ function walkRacks(frame) {
   let down = 0;
   let rackBall = 0;
   return frame.map((ball) => {
-    const step = { ball, rackBall, cleared: down + ball.length === ALL_PINS };
+    const step = { ball, rackBall, cleared: down + ball.length === PIN_COUNT };
     down = step.cleared ? 0 : down + ball.length;
     rackBall = step.cleared ? 0 : rackBall + 1;
     return step;
@@ -93,6 +93,9 @@ export function togglePin(state, pin) {
   const toggled = ball.includes(pin) ? ball.filter((p) => p !== pin) : [...ball, pin].sort();
   const balls = frame.slice();
   balls[state.cursor.ball] = toggled;
+  // Untapping the last pin of a Ball not yet followed by another leaves it
+  // unbowled, so a stray tap does not record a Miss; Next still can.
+  if (toggled.length === 0 && state.cursor.ball === balls.length - 1) balls.pop();
   return withFrame(state, settleFrame(balls, state.cursor.frame));
 }
 
@@ -123,15 +126,19 @@ export function pinDeck(state) {
 
 // Record the current Ball (a Miss if no pins were tapped) and move to the
 // next Ball: the next Frame after a Strike, Spare or third Ball. After the
-// last Ball of the Game the cursor stays put.
+// last Ball of the Game the cursor stays put, and once that Ball is recorded
+// Next returns `state` unchanged.
 export function next(state) {
   const { frame: frameIndex, ball } = state.cursor;
   const frame = currentFrame(state);
   const recorded = ball < frame.length ? state : withFrame(state, [...frame, []]);
-  const cursor = { ...state.cursor };
-  if (ball + 1 < ballsInFrame(currentFrame(recorded), frameIndex)) cursor.ball = ball + 1;
-  else if (frameIndex + 1 < FRAMES) Object.assign(cursor, { frame: frameIndex + 1, ball: 0 });
-  return { ...recorded, cursor };
+  if (ball + 1 < ballsInFrame(currentFrame(recorded), frameIndex)) {
+    return { ...recorded, cursor: { ...state.cursor, ball: ball + 1 } };
+  }
+  if (frameIndex + 1 < FRAMES) {
+    return { ...recorded, cursor: { ...state.cursor, frame: frameIndex + 1, ball: 0 } };
+  }
+  return recorded;
 }
 
 // Move back one Ball: to the last Ball bowled in the Frame before when on a

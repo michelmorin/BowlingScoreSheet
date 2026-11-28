@@ -150,3 +150,15 @@ test('Add Game appends an empty Game and moves to its first Ball', () => {
   assert.deepEqual(sheet.games[1], Array.from({ length: 10 }, () => []));
   assert.deepEqual(sheet.cursor, { game: 1, frame: 0, ball: 0 });
 });
+
+test('standing every pin back up on a Ball not yet bowled leaves it unbowled', () => {
+  const sheet = tap(next(tap(newSheet(), HEAD)), LEFT_TWO, LEFT_TWO);
+  assert.deepEqual(sheet.games[0][0], [[HEAD]]);
+});
+
+test('Next after the last Ball of the Game is recorded changes nothing', () => {
+  let sheet = newSheet();
+  for (let ball = 0; ball < 12; ball++) sheet = next(tap(sheet, ...ALL));
+  assert.deepEqual(sheet.games[0][9], [ALL, ALL, ALL]);
+  assert.equal(next(sheet), sheet);
+});
