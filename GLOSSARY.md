@@ -35,7 +35,7 @@ The raw value of the pins knocked down by a **Ball**, before any bonus.
 _Avoid_: Pins, points
 
 **Strike**:
-Knocking down all pins with the first **Ball** of a **Frame**. In five-pin this is worth 15, and the next three **Balls** are added as a bonus.
+Knocking down all pins with the first **Ball** of a **Frame**. In five-pin this is worth 15, and the next two **Balls** are added as a bonus.
 _Avoid_: X
 
 **Spare**:
