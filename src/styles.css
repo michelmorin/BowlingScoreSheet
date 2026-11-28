@@ -382,7 +382,7 @@ button:disabled {
 /* Score File: export and import. */
 .file-buttons {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 8px;
 }
 
@@ -396,6 +396,10 @@ button:disabled {
   border: 1px solid var(--border);
   background: var(--surface);
   font-weight: 600;
+}
+
+.file-button.reset {
+  color: var(--error);
 }
 
 .file-message {

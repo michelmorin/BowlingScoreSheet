@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createScoreSheet, togglePin, next, addGame, setPlayer } from '../src/state/index.js';
-import { toScoreFile, parseScoreFile, ScoreFileError, scoreFileName, autoSave, restoreAutoSave } from '../src/storage/index.js';
+import { toScoreFile, parseScoreFile, ScoreFileError, scoreFileName, autoSave, restoreAutoSave, clearAutoSave } from '../src/storage/index.js';
 
 const LEFT_TWO = 0, LEFT_THREE = 1, HEAD = 2, RIGHT_THREE = 3, RIGHT_TWO = 4;
 const ALL = [LEFT_TWO, LEFT_THREE, HEAD, RIGHT_THREE, RIGHT_TWO];
@@ -119,6 +119,7 @@ function memoryStorage() {
   return {
     getItem: (key) => (items.has(key) ? items.get(key) : null),
     setItem: (key, value) => items.set(key, String(value)),
+    removeItem: (key) => items.delete(key),
     items,
   };
 }
@@ -151,4 +152,17 @@ test('auto-save fails quietly when the browser blocks or fills storage', () => {
   assert.doesNotThrow(() => autoSave(playedSheet(), blocked));
   assert.equal(restoreAutoSave(blocked), null);
   assert.equal(restoreAutoSave(undefined), null);
+});
+
+test('after a reset there is no auto-saved Score Sheet to restore', () => {
+  const storage = memoryStorage();
+  autoSave(playedSheet(), storage);
+  clearAutoSave(storage);
+  assert.equal(restoreAutoSave(storage), null);
+});
+
+test('a reset fails quietly when the browser blocks storage', () => {
+  const blocked = { removeItem() { throw new Error('SecurityError'); } };
+  assert.doesNotThrow(() => clearAutoSave(blocked));
+  assert.doesNotThrow(() => clearAutoSave(undefined));
 });

@@ -89,3 +89,12 @@ export function restoreAutoSave(storage) {
     return null;
   }
 }
+
+// Forget the auto-saved Score Sheet, so a reload starts a new one.
+export function clearAutoSave(storage) {
+  try {
+    storage.removeItem(AUTO_SAVE_KEY);
+  } catch {
+    // Nothing more can be done; the next change overwrites it anyway.
+  }
+}

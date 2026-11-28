@@ -19,7 +19,7 @@ import {
   setDate,
   PLAYER_MAX_LENGTH,
 } from '../state/index.js';
-import { toScoreFile, parseScoreFile, scoreFileName, ScoreFileError, autoSave, restoreAutoSave } from '../storage/index.js';
+import { toScoreFile, parseScoreFile, scoreFileName, ScoreFileError, autoSave, restoreAutoSave, clearAutoSave } from '../storage/index.js';
 import fivePinImage from '../assets/five-pin.gif';
 
 const PIN_NAMES = ['Left 2', 'Left 3', 'Head pin', 'Right 3', 'Right 2'];
@@ -48,6 +48,7 @@ const ICONS = {
   add: 'M12 5v14M5 12h14',
   export: 'M12 4v11M7 10l5 5 5-5M5 20h14',
   import: 'M12 20V9M7 14l5-5 5 5M5 4h14',
+  reset: 'M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4',
 };
 
 function icon(name) {
@@ -165,10 +166,11 @@ export function mount(root) {
   });
   const exportButton = h('button', { type: 'button', class: 'file-button', onclick: exportScoreFile }, icon('export'), 'Export');
   const importButton = h('button', { type: 'button', class: 'file-button', onclick: () => fileInput.click() }, icon('import'), 'Import');
+  const resetButton = h('button', { type: 'button', class: 'file-button reset', onclick: reset }, icon('reset'), 'Reset');
   const scoreFile = h(
     'section',
     { class: 'score-file', 'aria-label': 'Score File' },
-    h('div', { class: 'file-buttons' }, exportButton, importButton, fileInput),
+    h('div', { class: 'file-buttons' }, exportButton, importButton, resetButton, fileInput),
     fileMessage,
   );
 
@@ -177,6 +179,22 @@ export function mount(root) {
     deck,
     h('section', { class: 'sheet', 'aria-label': 'Score Sheet' }, games, allGames, addGameButton, scoreFile),
   );
+
+  // Throw the Score Sheet away, auto-save included, and start a new one.
+  function reset() {
+    fileMessage.textContent = '';
+    if (!window.confirm('Clear this Score Sheet and start a new one? Export a Score File first to keep it.')) return;
+    clearAutoSave(storage);
+    showScoreSheet(createScoreSheet({ date: todayISO() }));
+  }
+
+  // Put a whole new Score Sheet on screen, header fields included.
+  function showScoreSheet(sheet) {
+    state = sheet;
+    player.value = state.player;
+    date.value = state.date;
+    render();
+  }
 
   function exportScoreFile() {
     fileMessage.textContent = '';
@@ -203,9 +221,7 @@ export function mount(root) {
     }
     if (!window.confirm('Replace the current Score Sheet with the one in this Score File?')) return;
     setState(imported);
-    player.value = state.player;
-    date.value = state.date;
-    render();
+    showScoreSheet(state);
   }
 
   function render() {
