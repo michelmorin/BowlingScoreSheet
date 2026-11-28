@@ -3,12 +3,17 @@
 
 import { restoreScoreSheet, isBall, isPossibleFrame, VARIANTS, PLAYER_MAX_LENGTH, FRAMES } from '../state/index.js';
 
-const VERSION = 1;
+const VERSION = 2;
 
-// The Score File for a Score Sheet: versioned JSON with its Variant.
-// The cursor is not saved; restoring puts it on the next Ball to bowl.
-export function toScoreFile({ date, player, variant, games }) {
-  return JSON.stringify({ version: VERSION, variant, date, player, games });
+// The Score File for some Score Sheets: versioned JSON listing each one
+// with its date, Player, Variant and Games, in date order. The cursor is
+// not saved; restoring puts it on the next Ball to bowl.
+export function toScoreFile(sheets) {
+  const byDate = [...sheets].sort((a, b) => a.date.localeCompare(b.date));
+  return JSON.stringify({
+    version: VERSION,
+    sheets: byDate.map(({ date, player, variant, games }) => ({ date, player, variant, games })),
+  });
 }
 
 // Why a file could not be imported, in words to show the Player.
@@ -18,7 +23,8 @@ export class ScoreFileError extends Error {
 
 const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
 
-// Read a Score File back into a Score Sheet, or throw a ScoreFileError.
+// Read a Score File back into its Score Sheets, in date order, or throw a
+// ScoreFileError. A version 1 Score File holds a single Score Sheet.
 export function parseScoreFile(text) {
   let file;
   try {
@@ -27,15 +33,34 @@ export function parseScoreFile(text) {
     file = undefined;
   }
   if (!isObject(file)) throw new ScoreFileError('This file is not a Score File.');
-  const { version, date, player, variant, games } = file;
-  if (version !== VERSION) throw new ScoreFileError("This Score File's version is not supported.");
-  if (!VARIANTS.includes(variant)) throw new ScoreFileError('This Score File has an unknown Variant.');
-  if (!isCalendarDate(date)) throw new ScoreFileError('This Score File has no valid date.');
+  if (file.version === 1) return [readSheet(file, 'This Score File')];
+  if (file.version !== VERSION) throw new ScoreFileError("This Score File's version is not supported.");
+  if (!Array.isArray(file.sheets) || file.sheets.length === 0) throw new ScoreFileError('This Score File has no Score Sheets.');
+  const sheets = file.sheets.map((sheet, index) => {
+    if (!isObject(sheet)) throw new ScoreFileError(`Score Sheet ${index + 1} in this Score File is not a Score Sheet.`);
+    const name = isCalendarDate(sheet.date) ? `The Score Sheet for ${sheet.date}` : `Score Sheet ${index + 1}`;
+    return readSheet(sheet, name);
+  });
+  const dates = sheets.map(({ date }) => date);
+  const repeated = dates.find((date, index) => dates.indexOf(date) !== index);
+  if (repeated) throw new ScoreFileError(`This Score File has more than one Score Sheet for ${repeated}.`);
+  return sheets.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+// One Score Sheet from a Score File, or a ScoreFileError naming it as `name`.
+function readSheet({ date, player, variant, games }, name) {
+  if (!VARIANTS.includes(variant)) throw new ScoreFileError(`${name} has an unknown Variant.`);
+  if (!isCalendarDate(date)) throw new ScoreFileError(`${name} has no valid date.`);
   if (typeof player !== 'string' || player.length > PLAYER_MAX_LENGTH) {
-    throw new ScoreFileError(`This Score File's Player name is not text of up to ${PLAYER_MAX_LENGTH} characters.`);
+    throw new ScoreFileError(`${name} has a Player name that is not text of up to ${PLAYER_MAX_LENGTH} characters.`);
   }
-  if (!Array.isArray(games) || games.length === 0) throw new ScoreFileError('This Score File has no Games.');
-  return restoreScoreSheet({ date, player, variant, games: games.map((frames, gameIndex) => readGame(frames, gameIndex, variant)) });
+  if (!Array.isArray(games) || games.length === 0) throw new ScoreFileError(`${name} has no Games.`);
+  try {
+    return restoreScoreSheet({ date, player, variant, games: games.map((frames, gameIndex) => readGame(frames, gameIndex, variant)) });
+  } catch (error) {
+    if (error instanceof ScoreFileError && name !== 'This Score File') throw new ScoreFileError(`${name}: ${error.message}`);
+    throw error;
+  }
 }
 
 // A real YYYY-MM-DD calendar date, as an <input type="date"> gives.
@@ -63,38 +88,98 @@ function readGame(frames, gameIndex, variant) {
   });
 }
 
-// The Score File's name: bowling-scoresheet-YYYY-MM-DD.json, from the
-// Score Sheet's date.
-export const scoreFileName = ({ date }) => `bowling-scoresheet-${date}.json`;
+// The Score File's name, from its Score Sheets' dates:
+// bowling-scoresheet-YYYY-MM-DD.json for one date, or
+// bowling-scoresheet-YYYY-MM-DD-to-YYYY-MM-DD.json from the first to the last.
+export function scoreFileName(sheets) {
+  const dates = sheets.map(({ date }) => date).sort();
+  const span = dates.length === 1 ? dates[0] : `${dates[0]}-to-${dates.at(-1)}`;
+  return `bowling-scoresheet-${span}.json`;
+}
 
 const AUTO_SAVE_KEY = 'bowling-score-sheet';
+const DATE_PREFIX = `${AUTO_SAVE_KEY}:`;
+const dateKey = (date) => `${DATE_PREFIX}${date}`;
+
+const hasBall = ({ games }) => games.some((game) => game.some((frame) => frame.length > 0));
+
+// Keep a Score Sheet under its date so it comes back when that date is
+// chosen again, or forget that date's when it has no Ball bowled.
+function keep(sheet, storage) {
+  if (hasBall(sheet)) storage.setItem(dateKey(sheet.date), toScoreFile([sheet]));
+  else storage.removeItem(dateKey(sheet.date));
+}
 
 // Keep the in-progress Score Sheet in `storage` (localStorage), as a Score
-// File. Storage blocked or full is not worth interrupting the Player for.
+// File, and under its date too. Storage blocked or full is not worth
+// interrupting the Player for.
 export function autoSave(state, storage) {
   try {
-    storage.setItem(AUTO_SAVE_KEY, toScoreFile(state));
+    storage.setItem(AUTO_SAVE_KEY, toScoreFile([state]));
+    keep(state, storage);
   } catch {
     // Scores stay on screen; exporting a Score File still works.
   }
 }
 
-// The auto-saved Score Sheet, or null when there is none, it is unusable,
-// or storage cannot be read.
-export function restoreAutoSave(storage) {
+// Import: forget every date's Score Sheet and keep the Score File's
+// instead, each under its date. Fails quietly like autoSave.
+export function replaceAllScoreSheets(sheets, storage) {
+  forgetAllScoreSheets(storage);
   try {
-    const text = storage.getItem(AUTO_SAVE_KEY);
-    return text === null ? null : parseScoreFile(text);
+    for (const sheet of sheets) keep(sheet, storage);
+  } catch {
+    // The Score File itself still holds them.
+  }
+}
+
+// The single Score Sheet in a saved Score File, or null when there is none,
+// it is unusable, or storage cannot be read.
+function restore(storage, key) {
+  try {
+    const text = storage.getItem(key);
+    if (text === null) return null;
+    const sheets = parseScoreFile(text);
+    return sheets.length === 1 ? sheets[0] : null;
   } catch {
     return null;
   }
 }
 
-// Forget the auto-saved Score Sheet, so a reload starts a new one.
-export function clearAutoSave(storage) {
+// The auto-saved Score Sheet, the one open when the app was left.
+export const restoreAutoSave = (storage) => restore(storage, AUTO_SAVE_KEY);
+
+// The Score Sheet kept for `date` (bowled or imported on it), or null.
+export function savedScoreSheet(date, storage) {
+  const sheet = restore(storage, dateKey(date));
+  return sheet?.date === date ? sheet : null;
+}
+
+// Every Score Sheet kept for a date, in date order, with `current` (the one
+// on screen) in place of what its date kept. `current` is left out only
+// when it has no Ball bowled and other dates have Score Sheets.
+export function allScoreSheets(current, storage) {
+  let keys = [];
   try {
-    storage.removeItem(AUTO_SAVE_KEY);
+    keys = Array.from({ length: storage.length }, (_, index) => storage.key(index));
   } catch {
-    // Nothing more can be done; the next change overwrites it anyway.
+    // Storage cannot be read: only the Score Sheet on screen is known.
+  }
+  const others = keys
+    .filter((key) => key?.startsWith(DATE_PREFIX) && key !== dateKey(current.date))
+    .map((key) => savedScoreSheet(key.slice(DATE_PREFIX.length), storage))
+    .filter(Boolean);
+  const sheets = hasBall(current) || others.length === 0 ? [...others, current] : others;
+  return sheets.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+// Forget every date's Score Sheet (Reset of all dates, or Import). The auto-save is
+// left for the caller to overwrite with the new Score Sheet.
+export function forgetAllScoreSheets(storage) {
+  try {
+    const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index));
+    for (const key of keys) if (key?.startsWith(DATE_PREFIX)) storage.removeItem(key);
+  } catch {
+    // Storage cannot be read or changed: nothing more can be done.
   }
 }
