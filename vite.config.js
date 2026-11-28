@@ -10,8 +10,6 @@ const CSP = [
   "style-src 'self'",
   "img-src 'self'",
   "font-src 'self'",
-  "connect-src 'self'",
-  "manifest-src 'self'",
   "object-src 'none'",
   "base-uri 'none'",
   "form-action 'none'",
@@ -23,14 +21,11 @@ function contentSecurityPolicy() {
   return {
     name: 'content-security-policy',
     apply: 'build',
-    transformIndexHtml() {
-      return [
-        {
-          tag: 'meta',
-          attrs: { 'http-equiv': 'Content-Security-Policy', content: CSP },
-          injectTo: 'head-prepend',
-        },
-      ];
+    // Right after <meta charset>, so the policy precedes every script and style.
+    transformIndexHtml(html) {
+      const charset = /<meta charset="utf-8"\s*\/?>/i;
+      if (!charset.test(html)) throw new Error('index.html needs <meta charset="utf-8"> for the CSP to follow');
+      return html.replace(charset, (tag) => `${tag}\n    <meta http-equiv="Content-Security-Policy" content="${CSP}" />`);
     },
   };
 }

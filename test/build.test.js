@@ -45,8 +45,8 @@ test('built index.html carries a strict Content-Security-Policy', () => {
   assert.deepEqual(csp['object-src'], ["'none'"]);
   assert.deepEqual(csp['base-uri'], ["'none'"]);
   for (const [name, sources] of Object.entries(csp)) {
-    for (const bad of ["'unsafe-inline'", "'unsafe-eval'", '*', 'http:', 'https:', 'data:']) {
-      assert.ok(!sources.includes(bad), `${name} must not allow ${bad}`);
+    for (const forbiddenSource of ["'unsafe-inline'", "'unsafe-eval'", '*', 'http:', 'https:', 'data:']) {
+      assert.ok(!sources.includes(forbiddenSource), `${name} must not allow ${forbiddenSource}`);
     }
   }
 });
