@@ -13,6 +13,8 @@ import {
   addGame,
   ballMarks,
   scoreOf,
+  gameTotal,
+  allGamesTotal,
   setPlayer,
   setDate,
 } from '../state/index.js';
@@ -118,9 +120,18 @@ export function mount(root) {
   );
 
   const games = h('div', { class: 'games' });
+  // Shown once there is more than one Game.
+  const allGamesValue = h('span', { class: 'all-games-total' });
+  const allGamesCount = h('span', { class: 'all-games-count' });
+  const allGames = h(
+    'div',
+    { class: 'all-games', 'aria-live': 'polite' },
+    h('span', { class: 'all-games-label' }, 'All Games ', allGamesCount),
+    allGamesValue,
+  );
   const addGameButton = h('button', { type: 'button', class: 'add-game', onclick: update(addGame) }, icon('add'), 'Add Game');
 
-  root.replaceChildren(header, deck, h('section', { class: 'sheet', 'aria-label': 'Score Sheet' }, games, addGameButton));
+  root.replaceChildren(header, deck, h('section', { class: 'sheet', 'aria-label': 'Score Sheet' }, games, allGames, addGameButton));
 
   function render() {
     const { game, frame, ball } = state.cursor;
@@ -137,11 +148,13 @@ export function mount(root) {
     nextButton.disabled = next(state) === state;
 
     games.replaceChildren(...state.games.map(renderGame));
+    allGames.hidden = state.games.length < 2;
+    allGamesCount.textContent = `(${state.games.length})`;
+    allGamesValue.textContent = String(allGamesTotal(state));
   }
 
   function renderGame(frames, gameIndex) {
     const scores = scoreOf(frames);
-    const latest = scores.findLast((score) => score.total !== null);
     return h(
       'article',
       { class: 'game' },
@@ -149,7 +162,7 @@ export function mount(root) {
         'h2',
         {},
         `Game ${gameIndex + 1}`,
-        h('span', { class: 'game-total', 'aria-label': 'Total' }, latest ? String(latest.total) : '0'),
+        h('span', { class: 'game-total', 'aria-label': 'Total' }, String(gameTotal(frames))),
       ),
       h('ol', { class: 'frames' }, ...frames.map((balls, frameIndex) => renderFrame(balls, scores[frameIndex], gameIndex, frameIndex))),
     );

@@ -315,6 +315,35 @@ button:disabled {
   font-weight: 700;
 }
 
+.all-games {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 16px;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.all-games[hidden] {
+  display: none;
+}
+
+.all-games-label {
+  font-size: 1.125rem;
+}
+
+.all-games-count {
+  font-weight: 400;
+  opacity: 0.8;
+}
+
+.all-games-total {
+  font-size: 1.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
 .add-game {
   width: 100%;
   border-style: dashed;

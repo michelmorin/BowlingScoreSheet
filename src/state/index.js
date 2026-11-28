@@ -176,5 +176,13 @@ export function scoreOf(game) {
   return scoreGame(game.map((frame) => frame.map(pinfall)));
 }
 
+// A Game's score so far: the latest Total that can be worked out, or 0.
+export function gameTotal(game) {
+  return scoreOf(game).findLast((score) => score.total !== null)?.total ?? 0;
+}
+
+// Every Game on the Score Sheet added together, Games in progress included.
+export const allGamesTotal = (state) => state.games.reduce((sum, game) => sum + gameTotal(game), 0);
+
 export const setPlayer = (state, player) => ({ ...state, player });
 export const setDate = (state, date) => ({ ...state, date });

@@ -2,7 +2,7 @@
 // Balls and Frames, and the marks shown for each Ball.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { todayISO, ballMarks, createScoreSheet, togglePin, pinDeck, next, previous, select, addGame } from '../src/state/index.js';
+import { todayISO, ballMarks, createScoreSheet, togglePin, pinDeck, next, previous, select, addGame, gameTotal, allGamesTotal } from '../src/state/index.js';
 
 // Five-pin pins by position, left to right: 2, 3, 5 (head pin), 3, 2.
 const LEFT_TWO = 0, LEFT_THREE = 1, HEAD = 2, RIGHT_THREE = 3, RIGHT_TWO = 4;
@@ -161,4 +161,20 @@ test('Next after the last Ball of the Game is recorded changes nothing', () => {
   for (let ball = 0; ball < 12; ball++) sheet = next(tap(sheet, ...ALL));
   assert.deepEqual(sheet.games[0][9], [ALL, ALL, ALL]);
   assert.equal(next(sheet), sheet);
+});
+
+test('a Game total is its latest known Total, 0 before any Frame is scored', () => {
+  assert.equal(gameTotal(newSheet().games[0]), 0);
+  // Frame 1 open (5 + 2 + Miss = 7); Frame 2 a Strike, still waiting on its bonus.
+  const sheet = next(tap(next(next(tap(next(tap(newSheet(), HEAD)), LEFT_TWO))), ...ALL));
+  assert.equal(gameTotal(sheet.games[0]), 7);
+});
+
+test('the all-Games total adds up every Game, including one in progress', () => {
+  let sheet = newSheet();
+  for (let ball = 0; ball < 12; ball++) sheet = next(tap(sheet, ...ALL)); // 450
+  sheet = addGame(sheet);
+  sheet = next(next(next(tap(sheet, HEAD)))); // 5, Miss, Miss = 5
+  sheet = addGame(sheet);
+  assert.equal(allGamesTotal(sheet), 455);
 });
