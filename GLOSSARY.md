@@ -5,7 +5,7 @@ A live scoring aid for bowling. A Player's Balls are entered as they are bowled,
 ## Language
 
 **Score Sheet**:
-One outing: a date, one **Player** and one or more **Games**, all under a single **Variant**.
+One outing: a date, one **Player** and one or more **Games**, all under a single **Variant**. There is one per date: choosing a date shows the Score Sheet bowled or imported on it, or a new empty one.
 _Avoid_: Session, league night
 
 **Game**:
@@ -59,5 +59,5 @@ _Avoid_: Mode, game type
 ## Saving
 
 **Score File**:
-A downloadable JSON file holding a whole **Score Sheet** and its **Variant**, exported to keep scores permanently and uploaded to restore them. Uploading replaces the current **Score Sheet**.
+A downloadable JSON file holding one or more **Score Sheets**, each with its date and **Variant**, exported to keep scores permanently and uploaded to restore them. Export asks whether to include only the **Score Sheet** on screen or every date's, when more than one date has scores. Uploading replaces every saved **Score Sheet**, on every date, with the file's, after a warning whenever any date has scores.
 _Avoid_: Save file, backup

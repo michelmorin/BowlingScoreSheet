@@ -16,12 +16,22 @@ import {
   gameTotal,
   allGamesTotal,
   setPlayer,
-  setDate,
   setVariant,
   canChooseVariant,
   PLAYER_MAX_LENGTH,
 } from '../state/index.js';
-import { toScoreFile, parseScoreFile, scoreFileName, ScoreFileError, autoSave, restoreAutoSave, clearAutoSave } from '../storage/index.js';
+import {
+  toScoreFile,
+  parseScoreFile,
+  scoreFileName,
+  ScoreFileError,
+  autoSave,
+  restoreAutoSave,
+  savedScoreSheet,
+  replaceAllScoreSheets,
+  allScoreSheets,
+  forgetAllScoreSheets,
+} from '../storage/index.js';
 import fivePinImage from '../assets/five-pin.gif';
 import tenPinImage from '../assets/ten-pin.png';
 
@@ -96,7 +106,9 @@ const SCORE_FILE_MAX_BYTES = 1_000_000;
 export function mount(root) {
   const storage = browserStorage();
   // Carry on from the auto-saved Score Sheet after a reload (ADR-0001).
-  let state = restoreAutoSave(storage) ?? createScoreSheet({ date: todayISO() });
+  let state = restoreAutoSave(storage) ?? savedScoreSheet(todayISO(), storage) ?? createScoreSheet({ date: todayISO() });
+  // Keeps an auto-save from before Score Sheets were kept per date under its date.
+  autoSave(state, storage);
   // Replace the Score Sheet and auto-save it.
   const setState = (changed) => {
     state = changed;
@@ -125,9 +137,13 @@ export function mount(root) {
     required: true,
     value: state.date,
     onchange: (e) => {
-      // A cleared date falls back to today, on screen as well as in state.
-      setState(setDate(state, e.target.value || todayISO()));
-      e.target.value = state.date;
+      // A cleared date falls back to today. Each date has its own Score
+      // Sheet: the one bowled or imported on it, else a new one for the
+      // same Player and Variant.
+      const chosen = e.target.value || todayISO();
+      fileMessage.textContent = '';
+      setState(savedScoreSheet(chosen, storage) ?? newScoreSheet(chosen, state.player));
+      showScoreSheet(state);
     },
   });
   // Chosen once per Score Sheet: locked from the first Ball until Reset.
@@ -201,11 +217,49 @@ export function mount(root) {
   const exportButton = h('button', { type: 'button', class: 'file-button', onclick: exportScoreFile }, icon('export'), 'Export');
   const importButton = h('button', { type: 'button', class: 'file-button', onclick: () => fileInput.click() }, icon('import'), 'Import');
   const resetButton = h('button', { type: 'button', class: 'file-button reset', onclick: reset }, icon('reset'), 'Reset');
+  // Asked on Export and Reset when other dates have Score Sheets too: this
+  // date only, or all dates. The button pressed sets the dialog's
+  // returnValue: 'current', 'all' or 'cancel'.
+  const scopeTitle = h('h2');
+  const scopeMessage = h('p');
+  const scopeAll = h('button', { class: 'file-button', value: 'all' });
+  let scopeChosen = () => {};
+  const scopeChoice = h(
+    'dialog',
+    { class: 'scope-choice', onclose: () => scopeChosen(scopeChoice.returnValue) },
+    h(
+      'form',
+      { method: 'dialog' },
+      scopeTitle,
+      scopeMessage,
+      h(
+        'div',
+        { class: 'choice-buttons' },
+        h('button', { class: 'file-button', value: 'current' }, 'This date only'),
+        scopeAll,
+        h('button', { class: 'file-button', value: 'cancel' }, 'Cancel'),
+      ),
+    ),
+  );
+  // Ask for a scope; resolves to 'current', 'all' or 'cancel'. `danger`
+  // marks All dates as destructive rather than the suggested choice.
+  function askScope({ title, message, count, danger = false }) {
+    scopeTitle.textContent = title;
+    scopeMessage.textContent = message;
+    scopeAll.textContent = `All dates (${count})`;
+    scopeAll.className = danger ? 'file-button danger' : 'file-button primary';
+    scopeChoice.returnValue = 'cancel'; // Escape closes it without a button
+    scopeChoice.showModal();
+    return new Promise((resolve) => {
+      scopeChosen = resolve;
+    });
+  }
   const scoreFile = h(
     'section',
     { class: 'score-file', 'aria-label': 'Score File' },
     h('div', { class: 'file-buttons' }, exportButton, importButton, resetButton, fileInput),
     fileMessage,
+    scopeChoice,
   );
 
   root.replaceChildren(
@@ -214,12 +268,32 @@ export function mount(root) {
     h('section', { class: 'sheet', 'aria-label': 'Score Sheet' }, games, allGames, addGameButton, scoreFile),
   );
 
-  // Throw the Score Sheet away, auto-save included, and start a new one.
-  function reset() {
+  // A new Score Sheet for `date`, keeping the current Variant.
+  function newScoreSheet(date, playerName = '') {
+    return setPlayer(createScoreSheet({ date, variant: state.variant }), playerName);
+  }
+
+  // Throw the Score Sheet away, the copy kept for its date included, and
+  // start a new one on the same date; or, when the Player chooses so, throw
+  // away every date's Score Sheet.
+  async function reset() {
     fileMessage.textContent = '';
-    if (!window.confirm('Clear this Score Sheet and start a new one? Export a Score File first to keep it.')) return;
-    clearAutoSave(storage);
-    showScoreSheet(createScoreSheet({ date: todayISO(), variant: state.variant }));
+    const all = allScoreSheets(state, storage);
+    let scope = 'current';
+    if (all.some(({ date }) => date !== state.date)) {
+      scope = await askScope({
+        title: 'Reset',
+        message: 'Clear the Score Sheet for this date only, or for every date? Export a Score File first to keep them.',
+        count: all.length,
+        danger: true,
+      });
+      if (scope === 'cancel') return;
+    } else if (!window.confirm('Clear this Score Sheet and start a new one? Export a Score File first to keep it.')) {
+      return;
+    }
+    if (scope === 'all') forgetAllScoreSheets(storage);
+    setState(newScoreSheet(state.date));
+    showScoreSheet(state);
   }
 
   // Put a whole new Score Sheet on screen, header fields included.
@@ -230,10 +304,23 @@ export function mount(root) {
     render();
   }
 
-  function exportScoreFile() {
+  // Export the Score Sheet on screen, or every date's when there are more
+  // and the Player chooses so.
+  async function exportScoreFile() {
     fileMessage.textContent = '';
-    const url = URL.createObjectURL(new Blob([toScoreFile(state)], { type: 'application/json' }));
-    h('a', { href: url, download: scoreFileName(state) }).click();
+    const all = allScoreSheets(state, storage);
+    if (all.length < 2) {
+      download(all);
+      return;
+    }
+    const scope = await askScope({ title: 'Export', message: 'Which Score Sheets should the Score File hold?', count: all.length });
+    if (scope === 'current') download([state]);
+    if (scope === 'all') download(all);
+  }
+
+  function download(sheets) {
+    const url = URL.createObjectURL(new Blob([toScoreFile(sheets)], { type: 'application/json' }));
+    h('a', { href: url, download: scoreFileName(sheets) }).click();
     // Revoked late: iOS Safari fails the download if the URL goes too soon.
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
@@ -253,8 +340,17 @@ export function mount(root) {
       fileMessage.textContent = error instanceof ScoreFileError ? error.message : 'This file could not be read.';
       return;
     }
-    if (!window.confirm('Replace the current Score Sheet with the one in this Score File?')) return;
-    setState(imported);
+    // The Score File replaces every saved Score Sheet, on every date, so
+    // warn first whenever any date has scores.
+    const saved = allScoreSheets(state, storage).filter((sheet) => !canChooseVariant(sheet));
+    if (saved.length > 0) {
+      const dates = saved.length === 1 ? `the scores for ${saved[0].date}` : `the scores for all ${saved.length} dates`;
+      const message = `Importing replaces ${dates} saved here with the Score File's. This cannot be undone. Export a Score File first to keep them.`;
+      if (!window.confirm(message)) return;
+    }
+    replaceAllScoreSheets(imported, storage);
+    // Show the date on screen if the Score File holds it, else its last date.
+    setState(imported.find(({ date }) => date === state.date) ?? imported.at(-1));
     showScoreSheet(state);
   }
 

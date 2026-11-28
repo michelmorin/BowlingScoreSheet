@@ -242,4 +242,3 @@ export const allGamesTotal = (state) =>
   state.games.reduce((sum, game) => sum + gameTotal(game, state.variant), 0);
 
 export const setPlayer = (state, player) => ({ ...state, player });
-export const setDate = (state, date) => ({ ...state, date });

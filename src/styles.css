@@ -435,3 +435,43 @@ button:disabled {
 .file-message:empty {
   display: none;
 }
+
+/* Export and Reset: this date only, or every date's Score Sheet. */
+.scope-choice {
+  width: min(360px, calc(100vw - 32px));
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.scope-choice::backdrop {
+  background: rgb(0 0 0 / 0.45);
+}
+
+.scope-choice h2 {
+  margin: 0 0 4px;
+  font-size: 1.125rem;
+}
+
+.scope-choice p {
+  margin: 0 0 16px;
+  color: var(--muted);
+}
+
+.choice-buttons {
+  display: grid;
+  gap: 8px;
+}
+
+.file-button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.file-button.danger {
+  border-color: var(--error);
+  color: var(--error);
+}
