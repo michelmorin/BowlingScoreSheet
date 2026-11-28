@@ -1,9 +1,175 @@
 // UI: renders the Score Sheet and turns taps into state changes.
 // The only layer that touches the DOM. Build nodes with
-// createElement/textContent, never innerHTML (ADR-0002). Rebuilt in #3.
+// createElement/textContent, never innerHTML (ADR-0002).
+
+import {
+  createScoreSheet,
+  todayISO,
+  togglePin,
+  pinDeck,
+  next,
+  previous,
+  select,
+  addGame,
+  ballMarks,
+  scoreOf,
+  setPlayer,
+  setDate,
+} from '../state/index.js';
+
+const PIN_NAMES = ['Left 2', 'Left 3', 'Head pin', 'Right 3', 'Right 2'];
+const STATUS_NAMES = { standing: 'standing', down: 'down', earlier: 'down on an earlier Ball' };
+const BALLS_SHOWN = 3;
+
+// Create an element with attributes/properties and children (nodes or text).
+function h(tag, props = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (key === 'class') el.className = value;
+    else if (key.startsWith('on')) el.addEventListener(key.slice(2), value);
+    else if (key in el) el[key] = value;
+    else el.setAttribute(key, value);
+  }
+  el.append(...children);
+  return el;
+}
+
+// Inline SVG icons, 24×24 stroked paths that follow currentColor.
+const ICONS = {
+  previous: 'M15 6l-6 6 6 6',
+  next: 'M9 6l6 6-6 6',
+  add: 'M12 5v14M5 12h14',
+};
+
+function icon(name) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', 'icon');
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', ICONS[name]);
+  svg.append(path);
+  return svg;
+}
 
 export function mount(root) {
-  const heading = document.createElement('h1');
-  heading.textContent = 'Bowling Score Sheet';
-  root.replaceChildren(heading);
+  let state = createScoreSheet({ date: todayISO() });
+  const update = (change) => (...args) => {
+    const changed = change(state, ...args);
+    if (changed === state) return;
+    state = changed;
+    render();
+  };
+
+  // Header: Player name and date, shown once for the whole Score Sheet.
+  const player = h('input', {
+    id: 'player',
+    type: 'text',
+    autocomplete: 'off',
+    placeholder: 'Optional',
+    maxLength: 60,
+    oninput: (e) => (state = setPlayer(state, e.target.value)),
+  });
+  const date = h('input', {
+    id: 'date',
+    type: 'date',
+    required: true,
+    value: state.date,
+    onchange: (e) => (state = setDate(state, e.target.value || todayISO())),
+  });
+  const header = h(
+    'header',
+    { class: 'sheet-header' },
+    h('h1', {}, 'Bowling Score Sheet'),
+    h(
+      'div',
+      { class: 'fields' },
+      h('label', { class: 'field' }, h('span', {}, 'Player'), player),
+      h('label', { class: 'field' }, h('span', {}, 'Date'), date),
+    ),
+  );
+
+  // Pin deck: one button per pin, laid out as the pins stand.
+  const where = h('p', { class: 'where', 'aria-live': 'polite' });
+  const pins = pinDeck(state).map((pin, index) =>
+    h('button', { type: 'button', class: `pin pin-${index}`, onclick: () => update(togglePin)(index) }, String(pin.value)),
+  );
+  const prevButton = h('button', { type: 'button', class: 'step', onclick: update(previous) }, icon('previous'), 'Previous');
+  const nextButton = h('button', { type: 'button', class: 'step step-next', onclick: update(next) }, 'Next', icon('next'));
+  const deck = h(
+    'section',
+    { class: 'deck', 'aria-label': 'Pin deck' },
+    where,
+    h('div', { class: 'pins' }, ...pins),
+    h('div', { class: 'steps' }, prevButton, nextButton),
+  );
+
+  const games = h('div', { class: 'games' });
+  const addGameButton = h('button', { type: 'button', class: 'add-game', onclick: update(addGame) }, icon('add'), 'Add Game');
+
+  root.replaceChildren(header, deck, h('section', { class: 'sheet', 'aria-label': 'Score Sheet' }, games, addGameButton));
+
+  function render() {
+    const { game, frame, ball } = state.cursor;
+    where.textContent = `Game ${game + 1} · Frame ${frame + 1} · Ball ${ball + 1}`;
+
+    pinDeck(state).forEach(({ status }, index) => {
+      const button = pins[index];
+      button.dataset.status = status;
+      button.disabled = status === 'earlier';
+      button.setAttribute('aria-pressed', String(status === 'down'));
+      button.setAttribute('aria-label', `${PIN_NAMES[index]}, ${STATUS_NAMES[status]}`);
+    });
+    prevButton.disabled = previous(state) === state;
+
+    games.replaceChildren(...state.games.map(renderGame));
+  }
+
+  function renderGame(frames, gameIndex) {
+    const scores = scoreOf(frames);
+    const latest = scores.findLast((score) => score.total !== null);
+    return h(
+      'article',
+      { class: 'game' },
+      h(
+        'h2',
+        {},
+        `Game ${gameIndex + 1}`,
+        h('span', { class: 'game-total', 'aria-label': 'Total' }, latest ? String(latest.total) : '0'),
+      ),
+      h('ol', { class: 'frames' }, ...frames.map((balls, frameIndex) => renderFrame(balls, scores[frameIndex], gameIndex, frameIndex))),
+    );
+  }
+
+  function renderFrame(balls, { total }, gameIndex, frameIndex) {
+    const { cursor } = state;
+    const current = cursor.game === gameIndex && cursor.frame === frameIndex;
+    const marks = ballMarks(balls);
+    const boxes = Array.from({ length: BALLS_SHOWN }, (_, ballIndex) =>
+      h('span', { class: current && cursor.ball === ballIndex ? 'ball current' : 'ball' }, marks[ballIndex] ?? ''),
+    );
+    const target = { game: gameIndex, frame: frameIndex };
+    const label = `Frame ${frameIndex + 1}${marks.length ? `, Balls ${marks.join(' ')}` : ''}${total === null ? '' : `, Total ${total}`}`;
+    return h(
+      'li',
+      {},
+      h(
+        'button',
+        {
+          type: 'button',
+          class: current ? 'frame current' : 'frame',
+          disabled: !current && select(state, target) === state,
+          'aria-label': label,
+          'aria-current': current ? 'step' : 'false',
+          onclick: () => update(select)(target),
+        },
+        h('span', { class: 'frame-number' }, String(frameIndex + 1)),
+        h('span', { class: 'balls' }, ...boxes),
+        h('span', { class: 'total' }, total === null ? '' : String(total)),
+      ),
+    );
+  }
+
+  render();
 }
