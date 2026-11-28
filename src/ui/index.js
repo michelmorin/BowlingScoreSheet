@@ -78,14 +78,15 @@ export function mount(root) {
   const storage = browserStorage();
   // Carry on from the auto-saved Score Sheet after a reload (ADR-0001).
   let state = restoreAutoSave(storage) ?? createScoreSheet({ date: todayISO() });
-  const save = (changed) => {
+  // Replace the Score Sheet and auto-save it.
+  const setState = (changed) => {
     state = changed;
     autoSave(state, storage);
   };
   const update = (change) => (...args) => {
     const changed = change(state, ...args);
     if (changed === state) return;
-    save(changed);
+    setState(changed);
     render();
   };
 
@@ -97,7 +98,7 @@ export function mount(root) {
     placeholder: 'Optional',
     maxLength: PLAYER_MAX_LENGTH,
     value: state.player,
-    oninput: (e) => save(setPlayer(state, e.target.value)),
+    oninput: (e) => setState(setPlayer(state, e.target.value)),
   });
   const date = h('input', {
     id: 'date',
@@ -106,7 +107,7 @@ export function mount(root) {
     value: state.date,
     onchange: (e) => {
       // A cleared date falls back to today, on screen as well as in state.
-      save(setDate(state, e.target.value || todayISO()));
+      setState(setDate(state, e.target.value || todayISO()));
       e.target.value = state.date;
     },
   });
@@ -181,24 +182,27 @@ export function mount(root) {
     fileMessage.textContent = '';
     const url = URL.createObjectURL(new Blob([toScoreFile(state)], { type: 'application/json' }));
     h('a', { href: url, download: scoreFileName(state) }).click();
-    // Let the download start before the URL goes away.
-    setTimeout(() => URL.revokeObjectURL(url), 0);
+    // Revoked late: iOS Safari fails the download if the URL goes too soon.
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
 
   async function importScoreFile(file) {
     fileInput.value = ''; // choosing the same file again still fires change
     fileMessage.textContent = '';
     if (!file) return;
+    if (file.size > SCORE_FILE_MAX_BYTES) {
+      fileMessage.textContent = 'This file is too large to be a Score File.';
+      return;
+    }
     let imported;
     try {
-      if (file.size > SCORE_FILE_MAX_BYTES) throw new ScoreFileError('This file is too large to be a Score File.');
       imported = parseScoreFile(await file.text());
     } catch (error) {
       fileMessage.textContent = error instanceof ScoreFileError ? error.message : 'This file could not be read.';
       return;
     }
     if (!window.confirm('Replace the current Score Sheet with the one in this Score File?')) return;
-    save(imported);
+    setState(imported);
     player.value = state.player;
     date.value = state.date;
     render();

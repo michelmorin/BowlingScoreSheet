@@ -1,10 +1,9 @@
 // Storage: localStorage auto-save and Score File export/import with strict
 // validation (ADR-0001). Uses state/; knows nothing of the DOM.
 
-import { restoreScoreSheet, isPossibleFrame, VARIANTS, PLAYER_MAX_LENGTH, PIN_VALUES } from '../state/index.js';
+import { restoreScoreSheet, isBall, isPossibleFrame, VARIANTS, PLAYER_MAX_LENGTH, FRAMES } from '../state/index.js';
 
 const VERSION = 1;
-const FRAMES = 10;
 
 // The Score File for a Score Sheet: versioned JSON with its Variant.
 // The cursor is not saved; restoring puts it on the next Ball to bowl.
@@ -57,18 +56,12 @@ function readGame(frames, gameIndex) {
     if (!Array.isArray(balls)) throw new ScoreFileError(`${where} is not a list of Balls.`);
     const frame = balls.map((ball, ballIndex) => {
       if (!isBall(ball)) throw new ScoreFileError(`${where}, Ball ${ballIndex + 1} does not list pins that exist, each once.`);
-      return ball.toSorted((a, b) => a - b);
+      return [...ball].sort((a, b) => a - b); // not toSorted(): Safari 16+ only
     });
     if (!isPossibleFrame(frame, frameIndex)) throw new ScoreFileError(`${where} has Balls that could not have been bowled.`);
     return frame;
   });
 }
-
-// A Ball lists distinct pin positions.
-const isBall = (ball) =>
-  Array.isArray(ball) &&
-  ball.every((pin) => Number.isInteger(pin) && pin >= 0 && pin < PIN_VALUES.length) &&
-  new Set(ball).size === ball.length;
 
 // The Score File's name: bowling-scoresheet-YYYY-MM-DD.json, from the
 // Score Sheet's date.

@@ -66,7 +66,7 @@ test('a Score File with an unknown Variant is refused', () => {
   rejects(scoreFile({ variant: undefined }), /Variant/);
 });
 
-test('a Score File needs a date and a Player name', () => {
+test('a Score File needs a real date and a Player name of up to 60 characters', () => {
   rejects(scoreFile({ date: '28/11/2026' }), /date/);
   rejects(scoreFile({ date: '2026-13-01' }), /date/);
   rejects(scoreFile({ date: undefined }), /date/);

@@ -47,7 +47,7 @@ export const VARIANTS = ['five-pin'];
 // The longest Player name the Score Sheet takes.
 export const PLAYER_MAX_LENGTH = 60;
 
-const FRAMES = 10;
+export const FRAMES = 10;
 const BALLS_PER_FRAME = 3;
 const emptyGame = () => Array.from({ length: FRAMES }, () => []);
 
@@ -104,9 +104,14 @@ function ballsInFrame(frame, frameIndex) {
   return cleared === -1 ? BALLS_PER_FRAME : cleared + 1;
 }
 
-// Whether a Frame's Balls could have been bowled: no pin knocked down twice
-// on one rack, and no more Balls than the Frame takes. Each Ball must
-// already list distinct pin positions.
+// Whether a value is a Ball: a list of distinct pin positions.
+export const isBall = (ball) =>
+  Array.isArray(ball) &&
+  ball.every((pin) => Number.isInteger(pin) && pin >= 0 && pin < PIN_COUNT) &&
+  new Set(ball).size === ball.length;
+
+// Whether a Frame's Balls (each passing isBall) could have been bowled: no
+// pin knocked down twice on one rack, and no more Balls than the Frame takes.
 export function isPossibleFrame(frame, frameIndex) {
   if (frame.length > ballsInFrame(frame, frameIndex)) return false;
   return frame.every((ball, index) => {
