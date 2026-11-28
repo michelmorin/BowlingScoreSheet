@@ -163,11 +163,11 @@ test('Next after the last Ball of the Game is recorded changes nothing', () => {
   assert.equal(next(sheet), sheet);
 });
 
-test('a Game total is its latest known Total, 0 before any Frame is scored', () => {
+test('a Game total counts every Ball so far, a Strike before its bonus included', () => {
   assert.equal(gameTotal(newSheet().games[0]), 0);
-  // Frame 1 open (5 + 2 + Miss = 7); Frame 2 a Strike, still waiting on its bonus.
+  // Frame 1 open (5 + 2 + Miss = 7); Frame 2 a Strike, still waiting on its bonus: 7 + 15.
   const sheet = next(tap(next(next(tap(next(tap(newSheet(), HEAD)), LEFT_TWO))), ...ALL));
-  assert.equal(gameTotal(sheet.games[0]), 7);
+  assert.equal(gameTotal(sheet.games[0]), 22);
 });
 
 test('the all-Games total adds up every Game, including one in progress', () => {

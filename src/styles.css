@@ -315,6 +315,12 @@ button:disabled {
   font-weight: 700;
 }
 
+.total.so-far {
+  color: var(--muted);
+  font-weight: 500;
+  font-style: italic;
+}
+
 .all-games {
   display: flex;
   justify-content: space-between;

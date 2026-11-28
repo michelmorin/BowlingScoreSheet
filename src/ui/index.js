@@ -168,7 +168,7 @@ export function mount(root) {
     );
   }
 
-  function renderFrame(balls, { total }, gameIndex, frameIndex) {
+  function renderFrame(balls, { total, totalSoFar }, gameIndex, frameIndex) {
     const { cursor } = state;
     const current = cursor.game === gameIndex && cursor.frame === frameIndex;
     const marks = ballMarks(balls);
@@ -176,8 +176,11 @@ export function mount(root) {
       h('span', { class: current && cursor.ball === ballIndex ? 'ball current' : 'ball' }, marks[ballIndex] ?? ''),
     );
     const target = { game: gameIndex, frame: frameIndex };
-    const totalText = total === null ? '' : String(total);
-    const label = `Frame ${frameIndex + 1}${marks.length ? `, Balls ${marks.join(' ')}` : ''}${totalText && `, Total ${totalText}`}`;
+    // Until its bonus Balls are bowled, a Frame shows its Total so far, dimmed.
+    const final = total !== null;
+    const totalText = final ? String(total) : totalSoFar === null ? '' : String(totalSoFar);
+    const totalLabel = totalText && `, ${final ? 'Total' : 'Total so far'} ${totalText}`;
+    const label = `Frame ${frameIndex + 1}${marks.length ? `, Balls ${marks.join(' ')}` : ''}${totalLabel}`;
     return h(
       'li',
       {},
@@ -193,7 +196,7 @@ export function mount(root) {
         },
         h('span', { class: 'frame-number' }, String(frameIndex + 1)),
         h('span', { class: 'balls' }, ...boxes),
-        h('span', { class: 'total' }, totalText),
+        h('span', { class: final ? 'total' : 'total so-far' }, totalText),
       ),
     );
   }

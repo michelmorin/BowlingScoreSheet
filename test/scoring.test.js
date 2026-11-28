@@ -1,7 +1,7 @@
 // Five-pin scoring rules from issue #2, checked through scoreGame().
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { scoreGame } from '../src/scoring/index.js';
+import { scoreGame, totalsSoFar } from '../src/scoring/index.js';
 
 const totals = (frames) => scoreGame(frames).map((entry) => entry.total);
 const repeat = (n, frame) => Array.from({ length: n }, () => frame);
@@ -84,4 +84,21 @@ test('re-entering a Ball recalculates every later Total', () => {
   // Correct Frame 2's first Ball from 10 to 5: no longer a Spare.
   frames[1] = [5, 5, 3];
   assert.deepEqual(totals(frames), [25, 38, 48, 48, 48, 48, 48, 48, 48, 48]);
+});
+
+test('Totals so far count a Strike or Spare before its bonus Balls are bowled', () => {
+  assert.deepEqual(totalsSoFar([[15]]).slice(0, 2), [15, null]);
+  assert.deepEqual(totalsSoFar([[10, 5]]).slice(0, 2), [15, null]);
+});
+
+test('Totals so far: a double counts 30 for the first Strike plus 15 for the second', () => {
+  assert.deepEqual(totalsSoFar([[15], [15]]).slice(0, 3), [30, 45, null]);
+  // One more Ball of 5 completes Frame 1 (35) and adds to Frame 2 (55) and Frame 3 (60).
+  assert.deepEqual(totalsSoFar([[15], [15], [5]]).slice(0, 4), [35, 55, 60, null]);
+});
+
+test('Totals so far count the Balls of a Frame still being bowled, and match final Totals once known', () => {
+  assert.deepEqual(totalsSoFar([[5, 3, 2], [5]]).slice(0, 3), [10, 15, null]);
+  const perfect = [...Array.from({ length: 9 }, () => [15]), [15, 15, 15]];
+  assert.deepEqual(totalsSoFar(perfect), totals(perfect));
 });

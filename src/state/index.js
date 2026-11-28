@@ -1,7 +1,7 @@
 // State: the current Score Sheet (date, Player, Variant, Games) and the
 // operations that change it. Uses scoring/; knows nothing of the DOM or storage.
 
-import { scoreGame } from '../scoring/index.js';
+import { scoreGame, totalsSoFar } from '../scoring/index.js';
 
 // A Ball is the list of pin positions it knocked down (empty for a Miss);
 // a Frame is the list of its Balls bowled so far. Positions index PIN_VALUES.
@@ -171,14 +171,19 @@ export function addGame(state) {
   return { ...state, games, cursor: { game: games.length - 1, frame: 0, ball: 0 } };
 }
 
-// Frame Scores and Totals for a Game, from the Pinfall of each Ball.
+const pinfalls = (game) => game.map((frame) => frame.map(pinfall));
+
+// Each Frame's final Total (null until every Ball it needs is bowled) and
+// its Total so far (null until the Frame has a Ball), from scoring/.
 export function scoreOf(game) {
-  return scoreGame(game.map((frame) => frame.map(pinfall)));
+  const soFar = totalsSoFar(pinfalls(game));
+  return scoreGame(pinfalls(game)).map(({ total }, i) => ({ total, totalSoFar: soFar[i] }));
 }
 
-// A Game's score so far: the latest Total that can be worked out, or 0.
+// A Game's score so far: every Ball bowled, with Strike and Spare bonus
+// Balls bowled so far, or 0 before the first Ball.
 export function gameTotal(game) {
-  return scoreOf(game).findLast((score) => score.total !== null)?.total ?? 0;
+  return totalsSoFar(pinfalls(game)).findLast((total) => total !== null) ?? 0;
 }
 
 // Every Game on the Score Sheet added together, Games in progress included.
