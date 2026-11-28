@@ -1,10 +1,378 @@
-/* Base styles. Hand-written, mobile-first; the full UI lands in #3. */
+/* Hand-written, mobile-first. Colours follow the system light/dark theme. */
 :root {
   color-scheme: light dark;
-  font-family: system-ui, sans-serif;
+  --bg: #f4f5f7;
+  --surface: #ffffff;
+  --text: #1b1d22;
+  --muted: #5d6370;
+  --border: #d5d8de;
+  --accent: #2456d6;
+  --accent-text: #ffffff;
+  --accent-soft: #e3eafc;
+  --radius: 12px;
+  --tap: 48px;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  line-height: 1.4;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121418;
+    --surface: #1d2027;
+    --text: #e8eaee;
+    --muted: #9aa1ad;
+    --border: #343944;
+    --accent: #7aa2ff;
+    --accent-text: #0d1426;
+    --accent-soft: #23304f;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
 }
 
 body {
   margin: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+
+#app {
+  display: grid;
+  gap: 16px;
+  max-width: 960px;
+  margin: 0 auto;
   padding: 16px;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.icon {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+
+/* Header: title, Player name and date. */
+.sheet-header h1 {
+  margin: 0 0 12px;
+  font-size: 1.375rem;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+}
+
+.field {
+  display: grid;
+  gap: 4px;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.field input {
+  min-height: var(--tap);
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 1.0625rem;
+  min-width: 0;
+}
+
+/* Pin deck. */
+.deck,
+.game {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+}
+
+.where {
+  margin: 0 0 12px;
+  text-align: center;
+  font-weight: 600;
+}
+
+/* Corner pins at the back, the head pin at the front, as the bowler sees them.
+   Each pin spans two rows so neighbours stagger into a V. */
+.pins {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 64px));
+  grid-template-rows: repeat(5, 40px);
+  justify-content: center;
+  gap: 0 8px;
+  margin-bottom: 16px;
+}
+
+.pin {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  width: 100%;
+  min-width: var(--tap);
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  transition: transform 80ms ease;
+}
+
+.pin img {
+  flex: 1 1 0;
+  min-height: 0;
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+  transition: opacity 80ms ease;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.pin-value {
+  min-width: 2em;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.pin:active {
+  transform: scale(0.94);
+}
+
+.pin[data-status='down'] img {
+  opacity: 0.15;
+}
+
+.pin[data-status='down'] .pin-value {
+  border-style: dashed;
+  color: var(--muted);
+}
+
+.pin[data-status='earlier'] {
+  opacity: 0.3;
+}
+
+.pin[data-status='earlier'] img {
+  opacity: 0.25;
+}
+
+.pin-0 { grid-area: 1 / 1 / span 3; }
+.pin-1 { grid-area: 2 / 2 / span 3; }
+.pin-2 { grid-area: 3 / 3 / span 3; }
+.pin-3 { grid-area: 2 / 4 / span 3; }
+.pin-4 { grid-area: 1 / 5 / span 3; }
+
+.steps {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.step,
+.add-game {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 56px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.step-next {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.step:disabled {
+  opacity: 0.4;
+}
+
+/* Score Sheet. */
+.sheet {
+  display: grid;
+  gap: 16px;
+}
+
+.games {
+  display: grid;
+  gap: 16px;
+}
+
+.game h2 {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 0 0 12px;
+  font-size: 1.125rem;
+}
+
+.game-total {
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.frames {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.frame {
+  display: grid;
+  width: 100%;
+  min-height: 72px;
+  padding: 4px;
+  gap: 2px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  font-variant-numeric: tabular-nums;
+}
+
+.frame:disabled {
+  color: var(--muted);
+}
+
+.frame.current {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.frame-number {
+  font-size: 0.75rem;
+  color: var(--muted);
+  text-align: left;
+}
+
+.balls {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+}
+
+.ball {
+  min-height: 1.5em;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.ball.current {
+  border-color: var(--accent);
+  outline: 1px solid var(--accent);
+}
+
+.total {
+  min-height: 1.4em;
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+.total.so-far {
+  color: var(--muted);
+  font-weight: 500;
+  font-style: italic;
+}
+
+.all-games {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 16px;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.all-games[hidden] {
+  display: none;
+}
+
+.all-games-label {
+  font-size: 1.125rem;
+}
+
+.all-games-count {
+  font-weight: 400;
+  opacity: 0.8;
+}
+
+.all-games-total {
+  font-size: 1.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.add-game {
+  width: 100%;
+  border-style: dashed;
+}
+
+@media (min-width: 720px) {
+  .frames {
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 960px) {
+  #app {
+    grid-template-columns: 360px 1fr;
+    align-items: start;
+  }
+
+  .sheet-header {
+    grid-column: 1 / -1;
+  }
+
+  .deck {
+    position: sticky;
+    top: 16px;
+  }
 }

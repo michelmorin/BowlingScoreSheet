@@ -49,6 +49,9 @@ The points credited to a **Frame**, including any **Strike** or **Spare** bonus.
 The **Player's** cumulative score through a **Frame**; the last **Frame's** Total is the **Game** score.
 _Avoid_: Running score
 
+**Total so far**:
+A **Total** for a **Game** in progress: every **Ball** bowled counts, and a **Strike** or **Spare** counts its bonus **Balls** bowled so far. Two **Strikes** alone give 30 then 45. It becomes the **Total** once every **Ball** it waits on is bowled, and is shown dimmed until then.
+
 **Variant**:
 The set of scoring rules in use, either five-pin or ten-pin. Chosen once per **Score Sheet**.
 _Avoid_: Mode, game type

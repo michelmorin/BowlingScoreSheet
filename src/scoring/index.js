@@ -30,18 +30,45 @@ export function scoreGame(frames) {
   return scores;
 }
 
+// Frames 1–9: how many later Balls are added as a bonus (2 for a Strike,
+// 1 for a Spare, else 0).
+function bonusBallsFor(frame) {
+  if (frame[0] === ALL_PINS) return 2;
+  if (frame.length >= 2 && frame[0] + frame[1] === ALL_PINS) return 1;
+  return 0;
+}
+
 // Frames 1–9: the bonus comes from `later`, the Balls bowled after this Frame.
 function scoreFrame(frame, later) {
-  let bonusBalls;
-  if (frame[0] === ALL_PINS) bonusBalls = 2;
-  else if (frame.length >= 2 && frame[0] + frame[1] === ALL_PINS) bonusBalls = 1;
-  else if (frame.length === BALLS_PER_FRAME) return sum(frame);
-  else return null;
-
+  const bonusBalls = bonusBallsFor(frame);
+  if (bonusBalls === 0) return frame.length === BALLS_PER_FRAME ? sum(frame) : null;
   return later.length >= bonusBalls ? ALL_PINS + sum(later.slice(0, bonusBalls)) : null;
 }
 
 // Tenth Frame: always three Balls; after a Strike or Spare the rest are bonus.
 function scoreTenth(frame) {
   return frame.length === BALLS_PER_FRAME ? sum(frame) : null;
+}
+
+// Totals so far, for showing a Game in progress: like the Totals from
+// scoreGame(), but a Frame counts as soon as it has a Ball, with any Strike
+// or Spare bonus Balls bowled so far. Two Strikes alone give [30, 45]. A
+// Frame with no Balls yet gives null. Once every Ball is bowled these
+// equal the final Totals.
+export function totalsSoFar(frames) {
+  const balls = frames.flat();
+  const totals = [];
+  let firstBall = 0;
+  let total = 0;
+
+  for (let frameIndex = 0; frameIndex < FRAMES; frameIndex++) {
+    const frame = frames[frameIndex] ?? [];
+    const later = balls.slice(firstBall + frame.length);
+    const bonusBalls = frameIndex < FRAMES - 1 ? bonusBallsFor(frame) : 0;
+
+    total += sum(frame) + sum(later.slice(0, bonusBalls));
+    totals.push(frame.length > 0 ? total : null);
+    firstBall += frame.length;
+  }
+  return totals;
 }
