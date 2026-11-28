@@ -25,20 +25,22 @@ import { toScoreFile, parseScoreFile, scoreFileName, ScoreFileError, autoSave, r
 import fivePinImage from '../assets/five-pin.gif';
 import tenPinImage from '../assets/ten-pin.png';
 
-// Each Variant's name, pin names and the pin drawn on its deck, with the
-// image's width and height.
+// Each Variant's name, pin names, and the pin image drawn on its deck with
+// that image's width and height.
 const VARIANT_VIEWS = {
   'five-pin': {
     name: 'Five-pin',
     pinNames: ['Left 2', 'Left 3', 'Head pin', 'Right 3', 'Right 2'],
     image: fivePinImage,
-    size: [155, 335],
+    width: 155,
+    height: 335,
   },
   'ten-pin': {
     name: 'Ten-pin',
     pinNames: Array.from({ length: 10 }, (_, index) => (index === 0 ? 'Head pin' : `Pin ${index + 1}`)),
     image: tenPinImage,
-    size: [512, 1733],
+    width: 512,
+    height: 1733,
   },
 };
 const STATUS_NAMES = { standing: 'standing', down: 'down', earlier: 'down on an earlier Ball' };
@@ -153,12 +155,12 @@ export function mount(root) {
   const pinBox = h('div', { class: 'pins' });
   let pins = [];
   function buildPins() {
-    const { image, size } = VARIANT_VIEWS[state.variant];
+    const { image, width, height } = VARIANT_VIEWS[state.variant];
     pins = pinDeck(state).map((pin, index) =>
       h(
         'button',
         { type: 'button', class: `pin pin-${index}`, onclick: () => update(togglePin)(index) },
-        h('img', { src: image, alt: '', width: size[0], height: size[1], draggable: false }),
+        h('img', { src: image, alt: '', width, height, draggable: false }),
         h('span', { class: 'pin-value' }, String(pin.value)),
       ),
     );

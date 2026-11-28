@@ -196,3 +196,10 @@ test('a ten-pin Score File is checked against ten-pin rules', () => {
   const spare = [...Array(9).fill([[], []]), [[0, 1, 2, 3, 4], [5, 6, 7, 8, 9], [0]]];
   assert.deepEqual(parseScoreFile(tenPinFile([spare])).games[0][9], spare[9]);
 });
+
+test('an imported finished ten-pin Game resumes on its last Ball', () => {
+  let sheet = createScoreSheet({ date: '2026-11-28', variant: 'ten-pin' });
+  for (let ball = 0; ball < 20; ball++) sheet = next(sheet); // twenty Misses: an open tenth Frame
+  assert.deepEqual(sheet.games[0][9], [[], []]);
+  assert.deepEqual(parseScoreFile(toScoreFile(sheet)).cursor, { game: 0, frame: 9, ball: 1 });
+});

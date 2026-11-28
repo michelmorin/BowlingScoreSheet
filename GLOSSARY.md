@@ -50,7 +50,7 @@ The **Player's** cumulative score through a **Frame**; the last **Frame's** Tota
 _Avoid_: Running score
 
 **Total so far**:
-A **Total** for a **Game** in progress: every **Ball** bowled counts, and a **Strike** or **Spare** counts its bonus **Balls** bowled so far. Two **Strikes** alone give 30 then 45. It becomes the **Total** once every **Ball** it waits on is bowled, and is shown dimmed until then.
+A **Total** for a **Game** in progress: every **Ball** bowled counts, and a **Strike** or **Spare** counts its bonus **Balls** bowled so far. Two five-pin **Strikes** alone give 30 then 45; two ten-pin **Strikes** give 20 then 30. It becomes the **Total** once every **Ball** it waits on is bowled, and is shown dimmed until then.
 
 **Variant**:
 The set of scoring rules in use, either five-pin (five pins worth 2, 3, 5, 3, 2) or ten-pin (ten pins worth 1 each). Chosen once per **Score Sheet**, before its first **Ball**.

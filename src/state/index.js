@@ -1,7 +1,7 @@
 // State: the current Score Sheet (date, Player, Variant, Games) and the
 // operations that change it. Uses scoring/; knows nothing of the DOM or storage.
 
-import { scoreGame, totalsSoFar, RULES } from '../scoring/index.js';
+import { scoreGame, totalsSoFar, ballsInTenthFrame, RULES } from '../scoring/index.js';
 
 // A Ball is the list of pin positions it knocked down (empty for a Miss);
 // a Frame is the list of its Balls bowled so far. Positions index the
@@ -101,17 +101,12 @@ function downBefore(frame, index, variant) {
 
 // How many Balls Frame `frameIndex` takes. Frames 1–9: the Variant's Balls
 // per Frame (five-pin three, ten-pin two), or fewer when a Strike or Spare
-// clears the pins early. Tenth Frame: as many, or enough for a Strike's two
-// bonus Balls or a Spare's one, bowled on fresh racks within it.
+// clears the pins early. Tenth Frame: as scoring/ counts them, with bonus
+// Balls after a Strike or Spare bowled on fresh racks within it.
 function ballsInFrame(frame, frameIndex, variant) {
-  const { ballsPerFrame } = RULES[variant];
-  const steps = walkRacks(frame, variant);
-  const clearedOn = steps.findIndex((step) => step.cleared);
-  if (frameIndex < FRAMES - 1) return clearedOn === -1 ? ballsPerFrame : clearedOn + 1;
-  const first = steps[clearedOn];
-  if (!first || first.rackBall > 1) return ballsPerFrame;
-  const bonusBalls = first.rackBall === 0 ? 2 : 1;
-  return Math.max(ballsPerFrame, first.rackBall + 1 + bonusBalls);
+  if (frameIndex === FRAMES - 1) return ballsInTenthFrame(frame.map((ball) => pinfall(ball, variant)), variant);
+  const clearedOn = walkRacks(frame, variant).findIndex((step) => step.cleared);
+  return clearedOn === -1 ? RULES[variant].ballsPerFrame : clearedOn + 1;
 }
 
 // Whether a value is a Ball under `variant`: a list of distinct pin positions.

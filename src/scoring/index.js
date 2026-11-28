@@ -21,8 +21,14 @@ function bonusBallsFor(frame, { allPins }) {
   return 0;
 }
 
-// How many Balls the tenth Frame takes: a Frame's worth, or enough for its
-// Strike or Spare bonus Balls (five-pin: still three; ten-pin: three).
+// How many Balls the tenth Frame takes, from the Pinfalls bowled in it so
+// far: the Variant's Balls per Frame, or enough to bowl a Strike's two bonus
+// Balls or a Spare's one within it. Five-pin: always three. Ten-pin: two
+// when open, three after a Strike or Spare.
+export function ballsInTenthFrame(frame, variant) {
+  return tenthFrameBalls(frame, RULES[variant]);
+}
+
 function tenthFrameBalls(frame, rules) {
   const bonusBalls = bonusBallsFor(frame, rules);
   const clearedOn = bonusBalls === 2 ? 1 : bonusBalls === 1 ? 2 : 0;
@@ -35,7 +41,7 @@ function tenthFrameBalls(frame, rules) {
 // on has been bowled. A Strike scores all the pins plus the next two Balls,
 // a Spare all the pins plus the next Ball; the tenth Frame's bonus Balls are
 // bowled within it.
-export function scoreGame(frames, variant = 'five-pin') {
+export function scoreGame(frames, variant) {
   const rules = RULES[variant];
   const balls = frames.flat();
   const scores = [];
@@ -70,7 +76,7 @@ function scoreTenth(frame, rules) {
 // or Spare bonus Balls bowled so far. Two five-pin Strikes alone give
 // [30, 45]. A Frame with no Balls yet gives null. Once every Ball is bowled
 // these equal the final Totals.
-export function totalsSoFar(frames, variant = 'five-pin') {
+export function totalsSoFar(frames, variant) {
   const rules = RULES[variant];
   const balls = frames.flat();
   const totals = [];
