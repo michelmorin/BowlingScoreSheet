@@ -16,9 +16,12 @@ import {
   setPlayer,
   setDate,
 } from '../state/index.js';
+import fivePinImage from '../assets/five-pin.gif';
 
 const PIN_NAMES = ['Left 2', 'Left 3', 'Head pin', 'Right 3', 'Right 2'];
-const STATUS_NAMES = { standing: 'standing', down: 'down', earlier: 'down on an earlier Ball' };
+// The pin drawn on the deck, per Variant (ten-pin adds its own in #6).
+const PIN_IMAGES = { 'five-pin': fivePinImage };
+const STATUS_NAMES ={ standing: 'standing', down: 'down', earlier: 'down on an earlier Ball' };
 const BALLS_SHOWN = 3;
 
 // Create an element with attributes/properties and children (nodes or text).
@@ -97,7 +100,12 @@ export function mount(root) {
   // Pin deck: one button per pin, laid out as the pins stand.
   const where = h('p', { class: 'where', 'aria-live': 'polite' });
   const pins = pinDeck(state).map((pin, index) =>
-    h('button', { type: 'button', class: `pin pin-${index}`, onclick: () => update(togglePin)(index) }, String(pin.value)),
+    h(
+      'button',
+      { type: 'button', class: `pin pin-${index}`, onclick: () => update(togglePin)(index) },
+      h('img', { src: PIN_IMAGES[state.variant], alt: '', width: 155, height: 335, draggable: false }),
+      h('span', { class: 'pin-value' }, String(pin.value)),
+    ),
   );
   const prevButton = h('button', { type: 'button', class: 'step', onclick: update(previous) }, icon('previous'), 'Previous');
   const nextButton = h('button', { type: 'button', class: 'step step-next', onclick: update(next) }, 'Next', icon('next'));
