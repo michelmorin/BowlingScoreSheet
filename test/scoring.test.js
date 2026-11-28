@@ -102,3 +102,47 @@ test('Totals so far count the Balls of a Frame still being bowled, and match fin
   const perfect = [...Array.from({ length: 9 }, () => [15]), [15, 15, 15]];
   assert.deepEqual(totalsSoFar(perfect), totals(perfect));
 });
+
+// Ten-pin scoring rules from issue #6: each pin is worth 1, a Frame has
+// two Balls, and the tenth Frame earns a third Ball after a Strike or Spare.
+const tenPinTotals = (frames) => scoreGame(frames, 'ten-pin').map((entry) => entry.total);
+
+test('ten-pin: a perfect Game of twelve Strikes totals 300', () => {
+  const frames = [...repeat(9, [10]), [10, 10, 10]];
+  assert.deepEqual(tenPinTotals(frames), [30, 60, 90, 120, 150, 180, 210, 240, 270, 300]);
+});
+
+test('ten-pin: a Spare scores 10 plus the next one Ball', () => {
+  const frames = [...repeat(9, [7, 3]), [7, 3, 7]];
+  assert.deepEqual(tenPinTotals(frames), [17, 34, 51, 68, 85, 102, 119, 136, 153, 170]);
+});
+
+test('ten-pin: an open Frame is scored after its two Balls', () => {
+  const game = scoreGame([[4, 5], [3]], 'ten-pin');
+  assert.deepEqual(game[0], { frameScore: 9, total: 9 });
+  assert.deepEqual(game[1], { frameScore: null, total: null });
+});
+
+test('ten-pin: a Strike waits on the next two Balls, across Frames', () => {
+  assert.equal(scoreGame([[10], [10]], 'ten-pin')[0].frameScore, null);
+  assert.deepEqual(scoreGame([[10], [10], [4]], 'ten-pin')[0], { frameScore: 24, total: 24 });
+  assert.deepEqual(scoreGame([[10], [3, 4]], 'ten-pin')[0], { frameScore: 17, total: 17 });
+});
+
+test('ten-pin tenth Frame: an open Frame takes only two Balls', () => {
+  const game = scoreGame([...repeat(9, [0, 0]), [6, 2]], 'ten-pin');
+  assert.deepEqual(game[9], { frameScore: 8, total: 8 });
+});
+
+test('ten-pin tenth Frame: a Strike or Spare waits on its bonus Ball', () => {
+  const misses = repeat(9, [0, 0]);
+  assert.equal(scoreGame([...misses, [10, 10]], 'ten-pin')[9].frameScore, null);
+  assert.equal(scoreGame([...misses, [6, 4]], 'ten-pin')[9].frameScore, null);
+  assert.deepEqual(scoreGame([...misses, [6, 4, 10]], 'ten-pin')[9], { frameScore: 20, total: 20 });
+});
+
+test('ten-pin Totals so far: a Strike counts 10 before its bonus Balls are bowled', () => {
+  assert.deepEqual(totalsSoFar([[10], [10]], 'ten-pin').slice(0, 3), [20, 30, null]);
+  const perfect = [...repeat(9, [10]), [10, 10, 10]];
+  assert.deepEqual(totalsSoFar(perfect, 'ten-pin'), tenPinTotals(perfect));
+});

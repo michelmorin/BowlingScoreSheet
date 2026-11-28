@@ -1,23 +1,30 @@
 // State: the current Score Sheet (date, Player, Variant, Games) and the
 // operations that change it. Uses scoring/; knows nothing of the DOM or storage.
 
-import { scoreGame, totalsSoFar } from '../scoring/index.js';
+import { scoreGame, totalsSoFar, RULES } from '../scoring/index.js';
 
 // A Ball is the list of pin positions it knocked down (empty for a Miss);
-// a Frame is the list of its Balls bowled so far. Positions index PIN_VALUES.
-export const PIN_VALUES = [2, 3, 5, 3, 2]; // five-pin, left to right
-const PIN_COUNT = PIN_VALUES.length;
+// a Frame is the list of its Balls bowled so far. Positions index the
+// Variant's PIN_VALUES: five-pin left to right; ten-pin pins 1–10.
+export const PIN_VALUES = {
+  'five-pin': [2, 3, 5, 3, 2],
+  'ten-pin': [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+};
 
-const pinfall = (ball) => ball.reduce((sum, pin) => sum + PIN_VALUES[pin], 0);
+// The Variants a Score Sheet can use.
+export const VARIANTS = Object.keys(PIN_VALUES);
+
+const pinCount = (variant) => PIN_VALUES[variant].length;
+const pinfall = (ball, variant) => ball.reduce((sum, pin) => sum + PIN_VALUES[variant][pin], 0);
 
 // Walk a Frame's Balls rack by rack. For each Ball, `rackBall` is its place
 // on the current rack (0 = fresh rack) and `cleared` whether it left no pins
 // standing; the rack is reset after it is cleared (tenth Frame bonus Balls).
-function walkRacks(frame) {
+function walkRacks(frame, variant) {
   let down = 0;
   let rackBall = 0;
   return frame.map((ball) => {
-    const step = { ball, rackBall, cleared: down + ball.length === PIN_COUNT };
+    const step = { ball, rackBall, cleared: down + ball.length === pinCount(variant) };
     down = step.cleared ? 0 : down + ball.length;
     rackBall = step.cleared ? 0 : rackBall + 1;
     return step;
@@ -25,12 +32,12 @@ function walkRacks(frame) {
 }
 
 // How each Ball of a Frame is shown on the Score Sheet.
-export function ballMarks(frame) {
-  return walkRacks(frame).map(({ ball, rackBall, cleared }) => {
+export function ballMarks(frame, variant) {
+  return walkRacks(frame, variant).map(({ ball, rackBall, cleared }) => {
     if (cleared && rackBall === 0) return 'X';
     if (cleared && rackBall === 1) return '/';
     if (ball.length === 0) return '-';
-    return String(pinfall(ball));
+    return String(pinfall(ball, variant));
   });
 }
 
@@ -41,23 +48,19 @@ export function todayISO(now = new Date()) {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
-// The Variants a Score Sheet can use (ten-pin lands in #6).
-export const VARIANTS = ['five-pin'];
-
 // The longest Player name the Score Sheet takes.
 export const PLAYER_MAX_LENGTH = 60;
 
 export const FRAMES = 10;
-const BALLS_PER_FRAME = 3;
 const emptyGame = () => Array.from({ length: FRAMES }, () => []);
 
 // A new Score Sheet: one empty Game, entry starting on its first Ball.
 // `cursor` is the Ball the pin deck is editing.
-export function createScoreSheet({ date }) {
+export function createScoreSheet({ date, variant = 'five-pin' }) {
   return {
     date,
     player: '',
-    variant: 'five-pin',
+    variant,
     games: [emptyGame()],
     cursor: { game: 0, frame: 0, ball: 0 },
   };
@@ -69,7 +72,7 @@ export function createScoreSheet({ date }) {
 export function restoreScoreSheet({ date, player, variant, games }) {
   const game = games.length - 1;
   const frames = games[game];
-  const frame = frames.findIndex((balls, frameIndex) => !isComplete(balls, frameIndex));
+  const frame = frames.findIndex((balls, frameIndex) => !isComplete(balls, frameIndex, variant));
   const cursor =
     frame === -1
       ? { game, frame: FRAMES - 1, ball: frames[FRAMES - 1].length - 1 }
@@ -89,33 +92,40 @@ function withFrame(state, frame) {
 }
 
 // Pins already down on the rack before Ball `index` of the Frame.
-function downBefore(frame, index) {
-  const steps = walkRacks(frame.slice(0, index));
+function downBefore(frame, index, variant) {
+  const steps = walkRacks(frame.slice(0, index), variant);
   const last = steps.at(-1);
   if (!last || last.cleared) return [];
   return steps.slice(steps.length - 1 - last.rackBall).flatMap((step) => step.ball);
 }
 
-// How many Balls Frame `frameIndex` takes: three, or fewer in Frames 1–9
-// when a Strike or Spare clears the pins early.
-function ballsInFrame(frame, frameIndex) {
-  if (frameIndex === FRAMES - 1) return BALLS_PER_FRAME;
-  const cleared = walkRacks(frame).findIndex((step) => step.cleared);
-  return cleared === -1 ? BALLS_PER_FRAME : cleared + 1;
+// How many Balls Frame `frameIndex` takes. Frames 1–9: the Variant's Balls
+// per Frame (five-pin three, ten-pin two), or fewer when a Strike or Spare
+// clears the pins early. Tenth Frame: as many, or enough for a Strike's two
+// bonus Balls or a Spare's one, bowled on fresh racks within it.
+function ballsInFrame(frame, frameIndex, variant) {
+  const { ballsPerFrame } = RULES[variant];
+  const steps = walkRacks(frame, variant);
+  const clearedOn = steps.findIndex((step) => step.cleared);
+  if (frameIndex < FRAMES - 1) return clearedOn === -1 ? ballsPerFrame : clearedOn + 1;
+  const first = steps[clearedOn];
+  if (!first || first.rackBall > 1) return ballsPerFrame;
+  const bonusBalls = first.rackBall === 0 ? 2 : 1;
+  return Math.max(ballsPerFrame, first.rackBall + 1 + bonusBalls);
 }
 
-// Whether a value is a Ball: a list of distinct pin positions.
-export const isBall = (ball) =>
+// Whether a value is a Ball under `variant`: a list of distinct pin positions.
+export const isBall = (ball, variant) =>
   Array.isArray(ball) &&
-  ball.every((pin) => Number.isInteger(pin) && pin >= 0 && pin < PIN_COUNT) &&
+  ball.every((pin) => Number.isInteger(pin) && pin >= 0 && pin < pinCount(variant)) &&
   new Set(ball).size === ball.length;
 
 // Whether a Frame's Balls (each passing isBall) could have been bowled: no
 // pin knocked down twice on one rack, and no more Balls than the Frame takes.
-export function isPossibleFrame(frame, frameIndex) {
-  if (frame.length > ballsInFrame(frame, frameIndex)) return false;
+export function isPossibleFrame(frame, frameIndex, variant) {
+  if (frame.length > ballsInFrame(frame, frameIndex, variant)) return false;
   return frame.every((ball, index) => {
-    const down = downBefore(frame, index);
+    const down = downBefore(frame, index, variant);
     return ball.every((pin) => !down.includes(pin));
   });
 }
@@ -124,25 +134,25 @@ export function isPossibleFrame(frame, frameIndex) {
 // down from earlier Balls of the Frame cannot be tapped.
 export function togglePin(state, pin) {
   const frame = currentFrame(state);
-  if (downBefore(frame, state.cursor.ball).includes(pin)) return state;
+  if (downBefore(frame, state.cursor.ball, state.variant).includes(pin)) return state;
   const ball = frame[state.cursor.ball] ?? [];
-  const toggled = ball.includes(pin) ? ball.filter((p) => p !== pin) : [...ball, pin].sort();
+  const toggled = ball.includes(pin) ? ball.filter((p) => p !== pin) : [...ball, pin].sort((a, b) => a - b);
   const balls = frame.slice();
   balls[state.cursor.ball] = toggled;
   // Untapping the last pin of a Ball not yet followed by another leaves it
   // unbowled, so a stray tap does not record a Miss; Next still can.
   if (toggled.length === 0 && state.cursor.ball === balls.length - 1) balls.pop();
-  return withFrame(state, settleFrame(balls, state.cursor.frame));
+  return withFrame(state, settleFrame(balls, state.cursor.frame, state.variant));
 }
 
 // After a Ball is corrected, make the later Balls of its Frame possible
 // again: drop pins an earlier Ball now knocks down, and drop Balls past a
 // Strike or Spare that now ends the Frame.
-function settleFrame(frame, frameIndex) {
+function settleFrame(frame, frameIndex, variant) {
   const settled = [];
   for (const ball of frame) {
-    if (settled.length === ballsInFrame(settled, frameIndex)) break;
-    const down = downBefore(settled, settled.length);
+    if (settled.length === ballsInFrame(settled, frameIndex, variant)) break;
+    const down = downBefore(settled, settled.length, variant);
     settled.push(ball.filter((pin) => !down.includes(pin)));
   }
   return settled;
@@ -153,22 +163,22 @@ function settleFrame(frame, frameIndex) {
 export function pinDeck(state) {
   const frame = currentFrame(state);
   const ball = frame[state.cursor.ball] ?? [];
-  const earlier = downBefore(frame, state.cursor.ball);
-  return PIN_VALUES.map((value, pin) => ({
+  const earlier = downBefore(frame, state.cursor.ball, state.variant);
+  return PIN_VALUES[state.variant].map((value, pin) => ({
     value,
     status: earlier.includes(pin) ? 'earlier' : ball.includes(pin) ? 'down' : 'standing',
   }));
 }
 
 // Record the current Ball (a Miss if no pins were tapped) and move to the
-// next Ball: the next Frame after a Strike, Spare or third Ball. After the
-// last Ball of the Game the cursor stays put, and once that Ball is recorded
-// Next returns `state` unchanged.
+// next Ball: the next Frame after a Strike, Spare or the Frame's last Ball.
+// After the last Ball of the Game the cursor stays put, and once that Ball
+// is recorded Next returns `state` unchanged.
 export function next(state) {
   const { frame: frameIndex, ball } = state.cursor;
   const frame = currentFrame(state);
   const recorded = ball < frame.length ? state : withFrame(state, [...frame, []]);
-  if (ball + 1 < ballsInFrame(currentFrame(recorded), frameIndex)) {
+  if (ball + 1 < ballsInFrame(currentFrame(recorded), frameIndex, state.variant)) {
     return { ...recorded, cursor: { ...state.cursor, ball: ball + 1 } };
   }
   if (frameIndex + 1 < FRAMES) {
@@ -188,7 +198,7 @@ export function previous(state) {
 }
 
 // A Frame is complete once all the Balls it takes have been bowled.
-const isComplete = (frame, frameIndex) => frame.length === ballsInFrame(frame, frameIndex);
+const isComplete = (frame, frameIndex, variant) => frame.length === ballsInFrame(frame, frameIndex, variant);
 
 // Move to a Frame's Ball (its first by default) to correct it or carry on.
 // Only Balls already bowled, or the next one to bowl, can be selected.
@@ -196,8 +206,9 @@ export function select(state, { game, frame, ball = 0 }) {
   const frames = state.games[game];
   if (!frames || !frames[frame]) return state;
   const balls = frames[frame];
-  const reachable = balls.length > 0 || frames.slice(0, frame).every(isComplete);
-  if (!reachable || ball > balls.length || ball >= ballsInFrame(balls, frame)) return state;
+  const reachable =
+    balls.length > 0 || frames.slice(0, frame).every((earlier, index) => isComplete(earlier, index, state.variant));
+  if (!reachable || ball > balls.length || ball >= ballsInFrame(balls, frame, state.variant)) return state;
   return { ...state, cursor: { game, frame, ball } };
 }
 
@@ -207,23 +218,33 @@ export function addGame(state) {
   return { ...state, games, cursor: { game: games.length - 1, frame: 0, ball: 0 } };
 }
 
-const pinfalls = (game) => game.map((frame) => frame.map(pinfall));
+// The Variant is chosen once per Score Sheet: it can change only while no
+// Ball has been bowled.
+export const canChooseVariant = (state) => state.games.every((game) => game.every((frame) => frame.length === 0));
+
+export function setVariant(state, variant) {
+  if (!VARIANTS.includes(variant) || variant === state.variant || !canChooseVariant(state)) return state;
+  return { ...state, variant };
+}
+
+const pinfalls = (game, variant) => game.map((frame) => frame.map((ball) => pinfall(ball, variant)));
 
 // Each Frame's final Total (null until every Ball it needs is bowled) and
 // its Total so far (null until the Frame has a Ball), from scoring/.
-export function scoreOf(game) {
-  const soFar = totalsSoFar(pinfalls(game));
-  return scoreGame(pinfalls(game)).map(({ total }, i) => ({ total, totalSoFar: soFar[i] }));
+export function scoreOf(game, variant) {
+  const soFar = totalsSoFar(pinfalls(game, variant), variant);
+  return scoreGame(pinfalls(game, variant), variant).map(({ total }, i) => ({ total, totalSoFar: soFar[i] }));
 }
 
 // A Game's score so far: every Ball bowled, with Strike and Spare bonus
 // Balls bowled so far, or 0 before the first Ball.
-export function gameTotal(game) {
-  return totalsSoFar(pinfalls(game)).findLast((total) => total !== null) ?? 0;
+export function gameTotal(game, variant) {
+  return totalsSoFar(pinfalls(game, variant), variant).findLast((total) => total !== null) ?? 0;
 }
 
 // Every Game on the Score Sheet added together, Games in progress included.
-export const allGamesTotal = (state) => state.games.reduce((sum, game) => sum + gameTotal(game), 0);
+export const allGamesTotal = (state) =>
+  state.games.reduce((sum, game) => sum + gameTotal(game, state.variant), 0);
 
 export const setPlayer = (state, player) => ({ ...state, player });
 export const setDate = (state, date) => ({ ...state, date });

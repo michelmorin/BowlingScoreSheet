@@ -2,7 +2,7 @@
 // Balls and Frames, and the marks shown for each Ball.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { todayISO, ballMarks, createScoreSheet, togglePin, pinDeck, next, previous, select, addGame, gameTotal, allGamesTotal } from '../src/state/index.js';
+import { todayISO, ballMarks, createScoreSheet, togglePin, pinDeck, next, previous, select, addGame, gameTotal, allGamesTotal, setVariant, canChooseVariant } from '../src/state/index.js';
 
 // Five-pin pins by position, left to right: 2, 3, 5 (head pin), 3, 2.
 const LEFT_TWO = 0, LEFT_THREE = 1, HEAD = 2, RIGHT_THREE = 3, RIGHT_TWO = 4;
@@ -15,19 +15,19 @@ test('todayISO gives the local calendar date, not the UTC one', () => {
 });
 
 test('Ball marks: X for a Strike, / for a Spare, - for a Miss, else the Pinfall', () => {
-  assert.deepEqual(ballMarks([ALL]), ['X']);
-  assert.deepEqual(ballMarks([[HEAD, LEFT_THREE], [LEFT_TWO, RIGHT_THREE, RIGHT_TWO]]), ['8', '/']);
-  assert.deepEqual(ballMarks([[HEAD], [], [LEFT_TWO]]), ['5', '-', '2']);
+  assert.deepEqual(ballMarks([ALL], 'five-pin'), ['X']);
+  assert.deepEqual(ballMarks([[HEAD, LEFT_THREE], [LEFT_TWO, RIGHT_THREE, RIGHT_TWO]], 'five-pin'), ['8', '/']);
+  assert.deepEqual(ballMarks([[HEAD], [], [LEFT_TWO]], 'five-pin'), ['5', '-', '2']);
 });
 
 test('Ball marks: clearing the pins on the third Ball is not a Spare', () => {
-  assert.deepEqual(ballMarks([[HEAD], [LEFT_THREE, RIGHT_THREE], [LEFT_TWO, RIGHT_TWO]]), ['5', '6', '4']);
+  assert.deepEqual(ballMarks([[HEAD], [LEFT_THREE, RIGHT_THREE], [LEFT_TWO, RIGHT_TWO]], 'five-pin'), ['5', '6', '4']);
 });
 
 test('Ball marks: tenth Frame bonus Balls are marked on a fresh rack', () => {
-  assert.deepEqual(ballMarks([ALL, ALL, ALL]), ['X', 'X', 'X']);
-  assert.deepEqual(ballMarks([ALL, [HEAD], [LEFT_TWO, LEFT_THREE, RIGHT_THREE, RIGHT_TWO]]), ['X', '5', '/']);
-  assert.deepEqual(ballMarks([[HEAD], [LEFT_TWO, LEFT_THREE, RIGHT_THREE, RIGHT_TWO], ALL]), ['5', '/', 'X']);
+  assert.deepEqual(ballMarks([ALL, ALL, ALL], 'five-pin'), ['X', 'X', 'X']);
+  assert.deepEqual(ballMarks([ALL, [HEAD], [LEFT_TWO, LEFT_THREE, RIGHT_THREE, RIGHT_TWO]], 'five-pin'), ['X', '5', '/']);
+  assert.deepEqual(ballMarks([[HEAD], [LEFT_TWO, LEFT_THREE, RIGHT_THREE, RIGHT_TWO], ALL], 'five-pin'), ['5', '/', 'X']);
 });
 
 const tap = (state, ...pins) => pins.reduce(togglePin, state);
@@ -164,10 +164,10 @@ test('Next after the last Ball of the Game is recorded changes nothing', () => {
 });
 
 test('a Game total counts every Ball so far, a Strike before its bonus included', () => {
-  assert.equal(gameTotal(newSheet().games[0]), 0);
+  assert.equal(gameTotal(newSheet().games[0], 'five-pin'), 0);
   // Frame 1 open (5 + 2 + Miss = 7); Frame 2 a Strike, still waiting on its bonus: 7 + 15.
   const sheet = next(tap(next(next(tap(next(tap(newSheet(), HEAD)), LEFT_TWO))), ...ALL));
-  assert.equal(gameTotal(sheet.games[0]), 22);
+  assert.equal(gameTotal(sheet.games[0], 'five-pin'), 22);
 });
 
 test('the all-Games total adds up every Game, including one in progress', () => {
@@ -177,4 +177,65 @@ test('the all-Games total adds up every Game, including one in progress', () => 
   sheet = next(next(next(tap(sheet, HEAD)))); // 5, Miss, Miss = 5
   sheet = addGame(sheet);
   assert.equal(allGamesTotal(sheet), 455);
+});
+
+// Ten-pin from issue #6: pins 1–10 at positions 0–9, each worth 1.
+const TEN_PINS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+const tenPinSheet = () => createScoreSheet({ date: '2026-11-28', variant: 'ten-pin' });
+
+test('ten-pin: the pin deck has ten pins, each worth 1', () => {
+  const sheet = tenPinSheet();
+  assert.equal(sheet.variant, 'ten-pin');
+  assert.deepEqual(pinDeck(sheet).map((pin) => pin.value), [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
+  assert.deepEqual(tap(sheet, 0, 9).games[0][0], [[0, 9]]);
+});
+
+test('ten-pin: a Frame has two Balls, and a Strike ends it after one', () => {
+  const open = next(next(tap(tenPinSheet(), 0, 1, 2)));
+  assert.deepEqual(open.games[0][0], [[0, 1, 2], []]);
+  assert.deepEqual(open.cursor, { game: 0, frame: 1, ball: 0 });
+
+  const strike = next(tap(tenPinSheet(), ...TEN_PINS));
+  assert.deepEqual(strike.cursor, { game: 0, frame: 1, ball: 0 });
+});
+
+test('ten-pin Ball marks: X, / and the Pinfall', () => {
+  assert.deepEqual(ballMarks([TEN_PINS], 'ten-pin'), ['X']);
+  assert.deepEqual(ballMarks([[0, 1, 2, 3, 4, 5, 6], [7, 8, 9]], 'ten-pin'), ['7', '/']);
+  assert.deepEqual(ballMarks([[0, 1], []], 'ten-pin'), ['2', '-']);
+});
+
+test('ten-pin tenth Frame: a third Ball only after a Strike or Spare, on a fresh rack', () => {
+  let sheet = tenPinSheet();
+  for (let frame = 0; frame < 9; frame++) sheet = next(next(sheet));
+  assert.deepEqual(sheet.cursor, { game: 0, frame: 9, ball: 0 });
+
+  // Open tenth Frame: the Game is over after two Balls.
+  const open = next(next(tap(sheet, 0)));
+  assert.deepEqual(open.games[0][9], [[0], []]);
+  assert.equal(next(open), open);
+
+  // Spare: a third Ball on a fresh rack.
+  const spare = next(tap(next(tap(sheet, 0, 1, 2)), 3, 4, 5, 6, 7, 8, 9));
+  assert.deepEqual(spare.cursor, { game: 0, frame: 9, ball: 2 });
+  assert.deepEqual(deckStatus(spare), Array(10).fill('standing'));
+});
+
+test('ten-pin: twelve Strikes total 300', () => {
+  let sheet = tenPinSheet();
+  for (let ball = 0; ball < 12; ball++) sheet = next(tap(sheet, ...TEN_PINS));
+  assert.deepEqual(sheet.games[0][9], [TEN_PINS, TEN_PINS, TEN_PINS]);
+  assert.equal(gameTotal(sheet.games[0], 'ten-pin'), 300);
+  assert.equal(allGamesTotal(sheet), 300);
+});
+
+test('the Variant can be chosen until the first Ball is bowled', () => {
+  const sheet = newSheet();
+  assert.equal(canChooseVariant(sheet), true);
+  assert.equal(setVariant(sheet, 'ten-pin').variant, 'ten-pin');
+  assert.equal(setVariant(sheet, 'nine-pin'), sheet);
+
+  const bowled = next(sheet); // a Miss
+  assert.equal(canChooseVariant(bowled), false);
+  assert.equal(setVariant(bowled, 'ten-pin'), bowled);
 });
