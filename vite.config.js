@@ -62,9 +62,11 @@ function serviceWorker() {
       if (!files.has('index.html')) throw new Error('service-worker: index.html is not in the bundle');
 
       const precache = [...files.keys()].sort();
-      const hash = createHash('sha256');
+      const template = readFileSync(fileURLToPath(new URL('src/sw.js', import.meta.url)), 'utf8');
+      // The template too: a release changing only the worker still needs its own cache.
+      const hash = createHash('sha256').update(template).update('\0');
       for (const name of precache) hash.update(name).update('\0').update(files.get(name)).update('\0');
-      const source = readFileSync(fileURLToPath(new URL('src/sw.js', import.meta.url)), 'utf8')
+      const source = template
         .replace('__PRECACHE__', JSON.stringify(precache))
         .replace('__VERSION__', JSON.stringify(hash.digest('hex').slice(0, 16)));
       this.emitFile({ type: 'asset', fileName: 'sw.js', source });

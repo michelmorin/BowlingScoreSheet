@@ -15,9 +15,18 @@ const CACHE = PREFIX + __VERSION__;
 // project subpath as well as at the root of an S3 bucket.
 const scoped = (path) => new URL(path, self.registration.scope).href;
 
+// Browsers refuse a redirected response as the answer to a navigation, so
+// keep a copy without the redirect (e.g. if a host rewrites to index.html).
+async function unredirected(response) {
+  const { status, statusText, headers } = response;
+  return new Response(await response.blob(), { status, statusText, headers });
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
+      // A retried install of this release may find its cache already live.
+      const existed = (await caches.keys()).includes(CACHE);
       const cache = await caches.open(CACHE);
       try {
         await Promise.all(
@@ -25,11 +34,11 @@ self.addEventListener('install', (event) => {
             // Bypass the HTTP cache: a stale index.html would name another release's assets.
             const response = await fetch(new Request(scoped(path), { cache: 'reload' }));
             if (!response.ok) throw new Error(`Could not precache ${path}: HTTP ${response.status}`);
-            await cache.put(scoped(path), response);
+            await cache.put(scoped(path), response.redirected ? await unredirected(response) : response);
           }),
         );
       } catch (error) {
-        await caches.delete(CACHE);
+        if (!existed) await caches.delete(CACHE);
         throw error;
       }
     })(),

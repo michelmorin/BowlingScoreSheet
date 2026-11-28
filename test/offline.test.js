@@ -12,6 +12,10 @@ import { build } from 'vite';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const SCOPE = 'https://lane.example/bowling/';
+const SCOPE_PATH = new URL(SCOPE).pathname;
+
+// A URL in SCOPE as the built file it names.
+const builtFileOf = (url) => new URL(url).pathname.slice(SCOPE_PATH.length) || 'index.html';
 
 // Build the site; `marker` is appended to the JS bundle to simulate a new release.
 async function buildSite(marker = '') {
@@ -33,7 +37,7 @@ const builtFiles = (dir) =>
 
 // A browser-ish service worker global with in-memory CacheStorage and a
 // network that serves `dir` under SCOPE while `online`.
-function serviceWorker(dir, cacheStorage = new Map()) {
+function loadServiceWorker(dir, cacheStorage = new Map()) {
   const net = { online: true, requests: [] };
   const listeners = {};
   let skippedWaiting = false;
@@ -43,11 +47,9 @@ function serviceWorker(dir, cacheStorage = new Map()) {
     const request = input instanceof Request || typeof input === 'string' ? new Request(input, init) : new Request(input.url, { method: input.method });
     net.requests.push(request);
     if (!net.online) throw new TypeError('Failed to fetch');
-    const path = new URL(request.url).pathname;
-    if (!path.startsWith(new URL(SCOPE).pathname)) return new Response('', { status: 404 });
-    const file = path.slice(new URL(SCOPE).pathname.length) || 'index.html';
+    if (!new URL(request.url).pathname.startsWith(SCOPE_PATH)) return new Response('', { status: 404 });
     try {
-      return new Response(readFileSync(join(dir, file)), { status: 200 });
+      return new Response(readFileSync(join(dir, builtFileOf(request.url))), { status: 200 });
     } catch {
       return new Response('', { status: 404 });
     }
@@ -61,9 +63,8 @@ function serviceWorker(dir, cacheStorage = new Map()) {
       async put(request, response) {
         entries.set(keyOf(request), await response.arrayBuffer());
       },
-      async match(request, { ignoreSearch } = {}) {
-        let key = keyOf(request);
-        if (ignoreSearch) key = key.split('?')[0];
+      async match(request) {
+        const key = keyOf(request);
         return entries.has(key) ? new Response(entries.get(key)) : undefined;
       },
     };
@@ -72,17 +73,9 @@ function serviceWorker(dir, cacheStorage = new Map()) {
     open: async (name) => openCache(name),
     keys: async () => [...cacheStorage.keys()],
     delete: async (name) => cacheStorage.delete(name),
-    async match(request, options) {
-      for (const name of cacheStorage.keys()) {
-        const hit = await openCache(name).match(request, options);
-        if (hit) return hit;
-      }
-      return undefined;
-    },
   };
 
   const self = {
-    location: new URL('sw.js', SCOPE),
     registration: { scope: SCOPE },
     clients: { claim: async () => {} },
     skipWaiting: async () => {
@@ -95,7 +88,7 @@ function serviceWorker(dir, cacheStorage = new Map()) {
   vm.runInContext(readFileSync(join(dir, 'sw.js'), 'utf8'), context);
 
   // Dispatch an extendable event; resolves once every waitUntil settles.
-  async function extendable(type) {
+  async function dispatchExtendable(type) {
     const waits = [];
     for (const fn of listeners[type] ?? []) fn({ waitUntil: (p) => waits.push(p) });
     await Promise.all(waits);
@@ -113,8 +106,8 @@ function serviceWorker(dir, cacheStorage = new Map()) {
   return {
     net,
     caches: cacheStorage,
-    install: () => extendable('install'),
-    activate: () => extendable('activate'),
+    install: () => dispatchExtendable('install'),
+    activate: () => dispatchExtendable('activate'),
     request,
     get skippedWaiting() {
       return skippedWaiting;
@@ -135,10 +128,10 @@ after(() => {
 });
 
 test('installing precaches every built file, bypassing the HTTP cache', async () => {
-  const sw = serviceWorker(release1);
+  const sw = loadServiceWorker(release1);
   await sw.install();
 
-  const fetched = sw.net.requests.map((r) => new URL(r.url).pathname.slice('/bowling/'.length) || 'index.html');
+  const fetched = sw.net.requests.map((r) => builtFileOf(r.url));
   const expected = builtFiles(release1).filter((f) => f !== 'sw.js');
   assert.deepEqual([...new Set(fetched)].sort(), expected);
   assert.ok(
@@ -148,7 +141,7 @@ test('installing precaches every built file, bypassing the HTTP cache', async ()
 });
 
 test('once installed, the whole app is served offline', async () => {
-  const sw = serviceWorker(release1);
+  const sw = loadServiceWorker(release1);
   await sw.install();
   await sw.activate();
   sw.net.online = false;
@@ -166,12 +159,12 @@ test('once installed, the whole app is served offline', async () => {
 
 test('a new release installs into its own cache and, once active, removes the old one', async () => {
   const cacheStorage = new Map([['someone-elses-cache', new Map()]]);
-  const first = serviceWorker(release1, cacheStorage);
+  const first = loadServiceWorker(release1, cacheStorage);
   await first.install();
   await first.activate();
   const firstCaches = [...cacheStorage.keys()];
 
-  const second = serviceWorker(release2, cacheStorage);
+  const second = loadServiceWorker(release2, cacheStorage);
   await second.install();
   assert.equal(second.skippedWaiting, false, 'the new release waits for the next launch');
   assert.equal(cacheStorage.size, firstCaches.length + 1, 'the new release has its own cache');
@@ -185,8 +178,24 @@ test('a new release installs into its own cache and, once active, removes the ol
   assert.match(await response.text(), /release 2/);
 });
 
+test('a failed install leaves the active release working offline', async () => {
+  const cacheStorage = new Map();
+  const active = loadServiceWorker(release1, cacheStorage);
+  await active.install();
+  await active.activate();
+
+  // The same release reinstalling (e.g. the browser retrying) on a dropped connection.
+  const retry = loadServiceWorker(release1, cacheStorage);
+  retry.net.online = false;
+  await assert.rejects(retry.install());
+
+  active.net.online = false;
+  const response = await active.request(SCOPE, { mode: 'navigate' });
+  assert.equal(await response.text(), readFileSync(join(release1, 'index.html'), 'utf8'));
+});
+
 test('requests outside the app go to the network', async () => {
-  const sw = serviceWorker(release1);
+  const sw = loadServiceWorker(release1);
   await sw.install();
   await sw.activate();
   sw.net.requests.length = 0;
