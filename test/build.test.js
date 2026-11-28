@@ -44,6 +44,7 @@ test('built index.html carries a strict Content-Security-Policy', () => {
   assert.deepEqual(csp['style-src'], ["'self'"]);
   assert.deepEqual(csp['object-src'], ["'none'"]);
   assert.deepEqual(csp['base-uri'], ["'none'"]);
+  assert.deepEqual(csp['worker-src'], ["'self'"], 'the service worker (issue #7) may load only from the site');
   for (const [name, sources] of Object.entries(csp)) {
     for (const forbiddenSource of ["'unsafe-inline'", "'unsafe-eval'", '*', 'http:', 'https:', 'data:']) {
       assert.ok(!sources.includes(forbiddenSource), `${name} must not allow ${forbiddenSource}`);
@@ -55,7 +56,7 @@ test('built index.html carries a strict Content-Security-Policy', () => {
 const NAMESPACE_URI = /^https?:\/\/www\.w3\.org\//;
 
 test('built site references no external URLs', () => {
-  const textFiles = readdirSync(outDir, { recursive: true }).filter((f) => /\.(html|js|css|svg|json)$/.test(f));
+  const textFiles = readdirSync(outDir, { recursive: true }).filter((f) => /\.(html|js|css|svg|json|webmanifest)$/.test(f));
   assert.ok(textFiles.length > 0, 'build produced text assets');
 
   const external = textFiles.flatMap((file) =>
@@ -64,4 +65,34 @@ test('built site references no external URLs', () => {
       .map((url) => `${file}: ${url}`),
   );
   assert.deepEqual(external, []);
+});
+
+// Issue #7: installable offline PWA.
+
+// Width and height from a PNG's IHDR chunk.
+function pngSize(file) {
+  const bytes = readFileSync(file);
+  assert.equal(bytes.toString('latin1', 1, 4), 'PNG', `${file} is a PNG`);
+  return [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
+}
+
+test('built site has a web app manifest that installs at any subpath', () => {
+  const html = readFileSync(join(outDir, 'index.html'), 'utf8');
+  const href = html.match(/<link\s+rel="manifest"\s+href="([^"]+)"/i)?.[1];
+  assert.equal(href, './manifest.webmanifest', 'index.html links the manifest by a relative URL');
+  assert.deepEqual(cspDirectives(html)['manifest-src'], ["'self'"]);
+
+  const manifest = JSON.parse(readFileSync(join(outDir, 'manifest.webmanifest'), 'utf8'));
+  assert.equal(manifest.name, 'Bowling Score Sheet');
+  assert.equal(manifest.start_url, './');
+  assert.equal(manifest.scope, './');
+  assert.equal(manifest.display, 'standalone');
+
+  const sizes = manifest.icons.map((icon) => {
+    assert.ok(!/^(\/|[a-z]+:)/i.test(icon.src), `icon ${icon.src} is relative`);
+    assert.equal(icon.type, 'image/png');
+    assert.deepEqual(pngSize(join(outDir, icon.src)), icon.sizes.split('x').map(Number), `${icon.src} is ${icon.sizes}`);
+    return icon.sizes;
+  });
+  assert.ok(sizes.includes('192x192') && sizes.includes('512x512'), 'has 192 and 512 icons');
 });
