@@ -1,0 +1,3 @@
+# Vanilla JS + Vite, no third-party runtime, strict CSP
+
+The app is a small single-page tool used on a phone at the lane, so it is written in plain ES modules with hand-written mobile-first CSS, built with Vite into a static `dist/` for GitHub Pages or S3. No runtime dependency (jQuery, Bootstrap, Font Awesome) and no CDN scripts are loaded, which allows a strict Content-Security-Policy. Imported Score Files are validated and rendered without `innerHTML`. Scoring is a pure module, unit-tested with `node --test`. This replaces the earlier jQuery/Bootstrap 4 CDN stack, trading framework convenience for a smaller attack surface and no third-party lock-in. An installable offline PWA is planned once the core is stable.
