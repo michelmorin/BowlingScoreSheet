@@ -1,0 +1,60 @@
+# Bowling Score Sheet
+
+A live scoring aid for bowling. A Player's Balls are entered as they are bowled, and Frame Scores and Totals are calculated. Five-pin is the original variant; ten-pin is planned as an option.
+
+## Language
+
+**Score Sheet**:
+One outing: a date, one **Player** and one or more **Games**, all under a single **Variant**.
+_Avoid_: Session, league night
+
+**Game**:
+One full game bowled by the **Player** on a **Score Sheet**, made up of ten **Frames** and a **Total**.
+_Avoid_: Round, match
+
+**Player**:
+The single person a **Score Sheet** belongs to. Their name is optional and shown once at the top of the page, not on each **Game**. There are no teams.
+_Avoid_: Bowler, team member
+
+**Frame**:
+One of the ten turns a **Player** takes in a **Game**, with up to three **Balls**. In the tenth **Frame**, a **Strike** or **Spare** earns bonus **Balls** instead of a bonus added from a later **Frame**.
+_Avoid_: Turn, box
+
+**Ball**:
+A single delivery within a **Frame**.
+_Avoid_: Shot, throw
+
+**Miss**:
+A **Ball** that knocks down no pins.
+_Avoid_: Missed shot, gutter
+
+## Scoring
+
+**Pinfall**:
+The raw value of the pins knocked down by a **Ball**, before any bonus.
+_Avoid_: Pins, points
+
+**Strike**:
+Knocking down all pins with the first **Ball** of a **Frame**. In five-pin this is worth 15, and the next three **Balls** are added as a bonus.
+_Avoid_: X
+
+**Spare**:
+Knocking down all pins with two **Balls** of a **Frame**. In five-pin the next one **Ball** is added as a bonus.
+_Avoid_: Cover
+
+**Frame Score**:
+The points credited to a **Frame**, including any **Strike** or **Spare** bonus.
+
+**Total**:
+The **Player's** cumulative score through a **Frame**; the last **Frame's** Total is the **Game** score.
+_Avoid_: Running score
+
+**Variant**:
+The set of scoring rules in use, either five-pin or ten-pin. Chosen once per **Score Sheet**.
+_Avoid_: Mode, game type
+
+## Saving
+
+**Score File**:
+A downloadable JSON file holding a whole **Score Sheet** and its **Variant**, exported to keep scores permanently and uploaded to restore them. Uploading replaces the current **Score Sheet**.
+_Avoid_: Save file, backup
