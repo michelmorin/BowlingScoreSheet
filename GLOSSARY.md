@@ -17,7 +17,7 @@ The single person a **Score Sheet** belongs to. Their name is optional and shown
 _Avoid_: Bowler, team member
 
 **Frame**:
-One of the ten turns a **Player** takes in a **Game**: up to three **Balls** in five-pin, up to two in ten-pin (three in the tenth **Frame** after a **Strike** or **Spare**). In the tenth **Frame**, a **Strike** or **Spare** earns bonus **Balls** instead of a bonus added from a later **Frame**.
+One of the ten turns a **Player** takes in a **Game**: up to three **Balls** in five-pin, up to two in ten-pin, ending early on a **Strike** or **Spare**. Otherwise it is open. In the tenth **Frame**, a **Strike's** two bonus **Balls** or a **Spare's** one are bowled within it, each on a fresh rack once all the pins are down, instead of being taken from a later **Frame**. So the tenth **Frame** always takes three **Balls** in five-pin, and in ten-pin two when open, three after a **Strike** or **Spare**.
 _Avoid_: Turn, box
 
 **Ball**:
@@ -35,11 +35,11 @@ The raw value of the pins knocked down by a **Ball**, before any bonus.
 _Avoid_: Pins, points
 
 **Strike**:
-Knocking down all pins with the first **Ball** of a **Frame**. It is worth all the pins (15 in five-pin, 10 in ten-pin), and the next two **Balls** are added as a bonus.
+Knocking down all pins with the first **Ball** of a **Frame**, marked X. It is worth all the pins (15 in five-pin, 10 in ten-pin), and the next two **Balls** are added as a bonus.
 _Avoid_: X
 
 **Spare**:
-Knocking down all pins with two **Balls** of a **Frame**. It is worth all the pins, and the next one **Ball** is added as a bonus.
+Knocking down all pins with exactly two **Balls** of a **Frame**, marked /: the second **Ball** clears what the first left standing, even when the first is a **Miss**. It is worth all the pins, and the next one **Ball** is added as a bonus. Clearing the pins with the third **Ball** of a five-pin **Frame** is not a Spare and earns no bonus.
 _Avoid_: Cover
 
 **Frame Score**:

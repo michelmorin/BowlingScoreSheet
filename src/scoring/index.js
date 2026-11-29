@@ -1,48 +1,13 @@
-// Scoring: pure functions from Balls to Totals, per Variant.
+// Scoring: pure functions from Balls to Totals, per Variant, and each
+// Frame's shape (Strike, Spare or open, Balls it takes, marks; frame.js).
 // No DOM, no storage, no imports from other layers; unit-tested with
 // `node --test` (ADR-0002).
 
-// Each Variant, defined once; state, storage and the UI read it from here.
-// `pinValues` lists each pin's value by position: five-pin left to right,
-// ten-pin pins 1–10. `mostBallsPerFrame` is the most Balls any Frame can
-// take: a tenth Frame of Strikes.
-export const VARIANTS = {
-  'five-pin': { pinValues: [2, 3, 5, 3, 2], ballsPerFrame: 3, framesPerGame: 10, mostBallsPerFrame: 3 },
-  'ten-pin': { pinValues: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1], ballsPerFrame: 2, framesPerGame: 10, mostBallsPerFrame: 3 },
-};
+import { VARIANTS, DEFAULT_VARIANT, allPins, sum } from './variants.js';
+import { frameShape } from './frame.js';
 
-// The Variant a new Score Sheet starts with.
-export const DEFAULT_VARIANT = 'five-pin';
-
-const sum = (balls) => balls.reduce((a, b) => a + b, 0);
-
-// What all of a Variant's pins are worth together: 15 in five-pin, 10 in ten-pin.
-export const allPins = (variant) => sum(VARIANTS[variant].pinValues);
-
-// The rules scoring works with: the Variant's, plus its all-pins count.
-const rulesOf = (variant) => ({ ...VARIANTS[variant], allPins: allPins(variant) });
-
-// How many later Balls a Frame's Strike (2) or Spare (1) adds as a bonus,
-// else 0.
-function bonusBallsFor(frame, { allPins }) {
-  if (frame[0] === allPins) return 2;
-  if (frame.length >= 2 && frame[0] + frame[1] === allPins) return 1;
-  return 0;
-}
-
-// How many Balls the tenth Frame takes, from the Pinfalls bowled in it so
-// far: the Variant's Balls per Frame, or enough to bowl a Strike's two bonus
-// Balls or a Spare's one within it. Five-pin: always three. Ten-pin: two
-// when open, three after a Strike or Spare.
-export function ballsInTenthFrame(frame, variant) {
-  return tenthFrameBalls(frame, rulesOf(variant));
-}
-
-function tenthFrameBalls(frame, rules) {
-  const bonusBalls = bonusBallsFor(frame, rules);
-  const clearedOn = bonusBalls === 2 ? 1 : bonusBalls === 1 ? 2 : 0;
-  return Math.max(rules.ballsPerFrame, clearedOn + bonusBalls);
-}
+// Each Variant's rules, and each Frame's shape, defined once in scoring/.
+export { VARIANTS, DEFAULT_VARIANT, allPins, frameShape };
 
 // Score a Game under `variant`. `frames` holds up to the Variant's Frames
 // per Game, each an array of the Pinfall of each Ball bowled so far (a Miss
@@ -57,7 +22,6 @@ function tenthFrameBalls(frame, rules) {
 //   bowled, so totalSoFar is the Total.
 // `gameScore` is the last Total so far, or 0 before the first Ball.
 export function scoreGame(frames, variant) {
-  const rules = rulesOf(variant);
   const balls = frames.flat();
   const scoredFrames = [];
   let firstBall = 0; // index in `balls` of the current Frame's first Ball
@@ -65,19 +29,13 @@ export function scoreGame(frames, variant) {
   let final = true;
   let gameScore = 0;
 
-  for (let frameIndex = 0; frameIndex < rules.framesPerGame; frameIndex++) {
+  for (let frameIndex = 0; frameIndex < VARIANTS[variant].framesPerGame; frameIndex++) {
     const frame = frames[frameIndex] ?? [];
     const later = balls.slice(firstBall + frame.length);
-    const tenth = frameIndex === rules.framesPerGame - 1;
-    const bonusBalls = tenth ? 0 : bonusBallsFor(frame, rules);
-    const ownBallsBowled = tenth
-      ? frame.length === tenthFrameBalls(frame, rules)
-      : bonusBalls === 0
-        ? frame.length === rules.ballsPerFrame
-        : later.length >= bonusBalls;
+    const { ballsTaken, laterBonusBalls } = frameShape(frame, frameIndex, variant);
 
-    total += sum(frame) + sum(later.slice(0, bonusBalls));
-    final = final && ownBallsBowled;
+    total += sum(frame) + sum(later.slice(0, laterBonusBalls));
+    final = final && frame.length === ballsTaken && later.length >= laterBonusBalls;
     if (frame.length > 0) gameScore = total;
     scoredFrames.push({ totalSoFar: frame.length > 0 ? total : null, final });
     firstBall += frame.length;

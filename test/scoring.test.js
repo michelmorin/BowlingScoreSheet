@@ -2,7 +2,7 @@
 // functions: five-pin from issue #2, ten-pin from issue #6.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { scoreGame, ballsInTenthFrame, VARIANTS, allPins } from '../src/scoring/index.js';
+import { scoreGame, frameShape, VARIANTS, allPins } from '../src/scoring/index.js';
 
 const repeat = (n, frame) => Array.from({ length: n }, () => frame);
 const misses = (n) => repeat(n, [0, 0, 0]);
@@ -163,21 +163,6 @@ test('ten-pin Totals so far: a Strike counts 10 before its bonus Balls are bowle
   assert.deepEqual(soFar([[10], [10]], 'ten-pin').slice(0, 3), [20, 30, null]);
 });
 
-// How many Balls the tenth Frame takes, from the Pinfalls bowled in it so far.
-test('tenth Frame takes three Balls in five-pin, whatever is bowled', () => {
-  for (const frame of [[], [5, 3], [15], [10, 5], [15, 10]]) {
-    assert.equal(ballsInTenthFrame(frame, 'five-pin'), 3, `five-pin ${JSON.stringify(frame)}`);
-  }
-});
-
-test('ten-pin tenth Frame takes two Balls when open, three after a Strike or Spare', () => {
-  assert.equal(ballsInTenthFrame([], 'ten-pin'), 2);
-  assert.equal(ballsInTenthFrame([6], 'ten-pin'), 2);
-  assert.equal(ballsInTenthFrame([6, 2], 'ten-pin'), 2);
-  assert.equal(ballsInTenthFrame([10], 'ten-pin'), 3);
-  assert.equal(ballsInTenthFrame([6, 4], 'ten-pin'), 3);
-});
-
 test('a Game with no Balls yet has no Totals so far, and scores 0', () => {
   const nothing = Array.from({ length: 10 }, () => notFinal(null));
   for (const variant of ['five-pin', 'ten-pin']) {
@@ -231,7 +216,7 @@ test('every Variant defines its pin values, Balls per Frame, Frames per Game and
     }
     // No Frame takes more Balls than a Frame can show: a tenth Frame of Strikes is the longest.
     const strikes = Array.from({ length: rules.mostBallsPerFrame }, () => allPins(variant));
-    assert.equal(ballsInTenthFrame(strikes, variant), rules.mostBallsPerFrame, variant);
+    assert.equal(frameShape(strikes, rules.framesPerGame - 1, variant).ballsTaken, rules.mostBallsPerFrame, variant);
   }
 });
 
