@@ -5,7 +5,7 @@
 // equal copy: the UI compares with === to enable Previous, Next and each
 // Frame, and to skip redrawing and auto-saving.
 
-import { scoreGame, ballsInTenthFrame, VARIANTS, DEFAULT_VARIANT } from '../scoring/index.js';
+import { scoreGame, frameShape, VARIANTS, DEFAULT_VARIANT } from '../scoring/index.js';
 
 // Each Variant's rules, defined once in scoring/.
 export { VARIANTS };
@@ -17,33 +17,18 @@ const pinValues = (variant) => VARIANTS[variant].pinValues;
 const pinCount = (variant) => pinValues(variant).length;
 const pinfall = (ball, variant) => ball.reduce((sum, pin) => sum + pinValues(variant)[pin], 0);
 const framesPerGame = (variant) => VARIANTS[variant].framesPerGame;
+const pinfalls = (frame, variant) => frame.map((ball) => pinfall(ball, variant));
+
+// A Frame's shape (Strike, Spare or open, Balls it takes, marks, rack), as
+// scoring/ works it out from its Pinfalls.
+const shapeOf = (frame, frameIndex, variant) => frameShape(pinfalls(frame, variant), frameIndex, variant);
 
 // Whether `variant` names a Variant a Score Sheet can use.
 export const isVariant = (variant) => typeof variant === 'string' && Object.hasOwn(VARIANTS, variant);
 
-// Walk a Frame's Balls rack by rack. For each Ball, `rackBall` is its place
-// on the current rack (0 = fresh rack) and `cleared` whether it left no pins
-// standing; the rack is reset after it is cleared (tenth Frame bonus Balls).
-function walkRacks(frame, variant) {
-  let down = 0;
-  let rackBall = 0;
-  return frame.map((ball) => {
-    const step = { ball, rackBall, cleared: down + ball.length === pinCount(variant) };
-    down = step.cleared ? 0 : down + ball.length;
-    rackBall = step.cleared ? 0 : rackBall + 1;
-    return step;
-  });
-}
-
-// How each Ball of a Frame is shown on the Score Sheet.
-export function ballMarks(frame, variant) {
-  return walkRacks(frame, variant).map(({ ball, rackBall, cleared }) => {
-    if (cleared && rackBall === 0) return 'X';
-    if (cleared && rackBall === 1) return '/';
-    if (ball.length === 0) return '-';
-    return String(pinfall(ball, variant));
-  });
-}
+// How each Ball of a Frame is shown on the Score Sheet: X, /, - or the
+// Pinfall. Marks are the same in every Frame, the tenth's fresh racks included.
+export const ballMarks = (frame, variant) => shapeOf(frame, 0, variant).marks;
 
 // The local calendar date as YYYY-MM-DD, the value an <input type="date"> takes.
 // toISOString() would give the UTC date, a day off in the evening west of UTC.
@@ -95,23 +80,17 @@ function withFrame(state, frame) {
   return { ...state, games };
 }
 
-// Pins already down on the rack before Ball `index` of the Frame.
+// Pins already down on the rack before Ball `index` of the Frame: those
+// of the Balls bowled on that rack so far. Racks are walked the same way in
+// every Frame, so any Frame index will do.
 function downBefore(frame, index, variant) {
-  const steps = walkRacks(frame.slice(0, index), variant);
-  const last = steps.at(-1);
-  if (!last || last.cleared) return [];
-  return steps.slice(steps.length - 1 - last.rackBall).flatMap((step) => step.ball);
+  const before = frame.slice(0, index);
+  const { nextRackBall } = shapeOf(before, 0, variant);
+  return before.slice(before.length - nextRackBall).flat();
 }
 
-// How many Balls Frame `frameIndex` takes. Frames 1–9: the Variant's Balls
-// per Frame (five-pin three, ten-pin two), or fewer when a Strike or Spare
-// clears the pins early. Tenth Frame: as scoring/ counts them, with bonus
-// Balls after a Strike or Spare bowled on fresh racks within it.
-function ballsInFrame(frame, frameIndex, variant) {
-  if (frameIndex === framesPerGame(variant) - 1) return ballsInTenthFrame(frame.map((ball) => pinfall(ball, variant)), variant);
-  const clearedOn = walkRacks(frame, variant).findIndex((step) => step.cleared);
-  return clearedOn === -1 ? VARIANTS[variant].ballsPerFrame : clearedOn + 1;
-}
+// How many Balls Frame `frameIndex` takes, as scoring/ works it out.
+const ballsInFrame = (frame, frameIndex, variant) => shapeOf(frame, frameIndex, variant).ballsTaken;
 
 // Whether a value is a Ball under `variant`: a list of distinct pin positions.
 export const isBall = (ball, variant) =>
@@ -229,11 +208,9 @@ export function setVariant(state, variant) {
   return { ...state, variant };
 }
 
-const pinfalls = (game, variant) => game.map((frame) => frame.map((ball) => pinfall(ball, variant)));
-
 // A Game scored from its Balls, by scoring/: each Frame's Total so far and
 // whether it is final, and the Game score so far (0 before the first Ball).
-export const scoreOf = (game, variant) => scoreGame(pinfalls(game, variant), variant);
+export const scoreOf = (game, variant) => scoreGame(game.map((frame) => pinfalls(frame, variant)), variant);
 
 // Every Game on the Score Sheet added together, Games in progress included.
 export const allGamesTotal = (state) =>
