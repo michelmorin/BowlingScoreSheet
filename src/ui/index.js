@@ -3,7 +3,6 @@
 // createElement/textContent, never innerHTML (ADR-0002).
 
 import {
-  createScoreSheet,
   todayISO,
   togglePin,
   pinDeck,
@@ -20,18 +19,17 @@ import {
   canChooseVariant,
   PLAYER_MAX_LENGTH,
 } from '../state/index.js';
+import { toScoreFile, parseScoreFile, scoreFileName, ScoreFileError, autoSave } from '../storage/index.js';
 import {
-  toScoreFile,
-  parseScoreFile,
-  scoreFileName,
-  ScoreFileError,
-  autoSave,
-  restoreAutoSave,
-  savedScoreSheet,
-  replaceAllScoreSheets,
-  allScoreSheets,
-  forgetAllScoreSheets,
-} from '../storage/index.js';
+  openAtStartup,
+  openDate,
+  resetQuestion,
+  resetScoreSheets,
+  exportQuestion,
+  sheetsToExport,
+  datesImportReplaces,
+  importScoreSheets,
+} from '../sheets/index.js';
 import fivePinImage from '../assets/five-pin.gif';
 import tenPinImage from '../assets/ten-pin.png';
 
@@ -106,7 +104,7 @@ const SCORE_FILE_MAX_BYTES = 1_000_000;
 export function mount(root) {
   const storage = browserStorage();
   // Carry on from the auto-saved Score Sheet after a reload (ADR-0001).
-  let state = restoreAutoSave(storage) ?? savedScoreSheet(todayISO(), storage) ?? createScoreSheet({ date: todayISO() });
+  let state = openAtStartup(storage, todayISO());
   // Keeps an auto-save from before Score Sheets were kept per date under its date.
   autoSave(state, storage);
   // Replace the Score Sheet and auto-save it.
@@ -120,6 +118,9 @@ export function mount(root) {
     setState(changed);
     render();
   };
+
+  // Why the last Export or Import failed; cleared by the next action.
+  const fileMessage = h('p', { class: 'file-message', role: 'alert' });
 
   // Header: Player name and date, shown once for the whole Score Sheet.
   const player = h('input', {
@@ -137,13 +138,8 @@ export function mount(root) {
     required: true,
     value: state.date,
     onchange: (e) => {
-      // A cleared date falls back to today. Each date has its own Score
-      // Sheet: the one bowled or imported on it, else a new one for the
-      // same Player and Variant.
-      const chosen = e.target.value || todayISO();
       fileMessage.textContent = '';
-      setState(savedScoreSheet(chosen, storage) ?? newScoreSheet(chosen, state.player));
-      showScoreSheet(state);
+      showScoreSheet(openDate(e.target.value, state, storage, todayISO()));
     },
   });
   // Chosen once per Score Sheet: locked from the first Ball until Reset.
@@ -206,8 +202,7 @@ export function mount(root) {
   );
   const addGameButton = h('button', { type: 'button', class: 'add-game', onclick: update(addGame) }, icon('add'), 'Add Game');
 
-  // Score File: export to keep the Score Sheet, import to restore one.
-  const fileMessage = h('p', { class: 'file-message', role: 'alert' });
+  // Score File: export to keep Score Sheets, import to restore every date's.
   const fileInput = h('input', {
     type: 'file',
     accept: '.json,application/json',
@@ -268,54 +263,44 @@ export function mount(root) {
     h('section', { class: 'sheet', 'aria-label': 'Score Sheet' }, games, allGames, addGameButton, scoreFile),
   );
 
-  // A new Score Sheet for `date`, keeping the current Variant.
-  function newScoreSheet(date, playerName = '') {
-    return setPlayer(createScoreSheet({ date, variant: state.variant }), playerName);
-  }
-
-  // Throw the Score Sheet away, the copy kept for its date included, and
-  // start a new one on the same date; or, when the Player chooses so, throw
-  // away every date's Score Sheet.
+  // Reset: ask the Player what sheets/ says to ask, then show the new Score
+  // Sheet it gives.
   async function reset() {
     fileMessage.textContent = '';
-    const all = allScoreSheets(state, storage);
+    const question = resetQuestion(state, storage);
     let scope = 'current';
-    if (all.some(({ date }) => date !== state.date)) {
+    if (question.askScope) {
       scope = await askScope({
         title: 'Reset',
         message: 'Clear the Score Sheet for this date only, or for every date? Export a Score File first to keep them.',
-        count: all.length,
+        count: question.count,
         danger: true,
       });
       if (scope === 'cancel') return;
     } else if (!window.confirm('Clear this Score Sheet and start a new one? Export a Score File first to keep it.')) {
       return;
     }
-    if (scope === 'all') forgetAllScoreSheets(storage);
-    setState(newScoreSheet(state.date));
-    showScoreSheet(state);
+    showScoreSheet(resetScoreSheets(state, scope, storage));
   }
 
-  // Put a whole new Score Sheet on screen, header fields included.
+  // Put a whole new Score Sheet on screen, header fields included, and
+  // auto-save it.
   function showScoreSheet(sheet) {
-    state = sheet;
+    setState(sheet);
     player.value = state.player;
     date.value = state.date;
     render();
   }
 
-  // Export the Score Sheet on screen, or every date's when there are more
-  // and the Player chooses so.
+  // Export: ask the Player what sheets/ says to ask, then download the
+  // Score Sheets it gives.
   async function exportScoreFile() {
     fileMessage.textContent = '';
-    const all = allScoreSheets(state, storage);
-    if (all.length < 2) {
-      download(all);
-      return;
-    }
-    const scope = await askScope({ title: 'Export', message: 'Which Score Sheets should the Score File hold?', count: all.length });
-    if (scope === 'current') download([state]);
-    if (scope === 'all') download(all);
+    const question = exportQuestion(state, storage);
+    const scope = question.askScope
+      ? await askScope({ title: 'Export', message: 'Which Score Sheets should the Score File hold?', count: question.count })
+      : 'all';
+    if (scope !== 'cancel') download(sheetsToExport(state, scope, storage));
   }
 
   function download(sheets) {
@@ -340,18 +325,13 @@ export function mount(root) {
       fileMessage.textContent = error instanceof ScoreFileError ? error.message : 'This file could not be read.';
       return;
     }
-    // The Score File replaces every saved Score Sheet, on every date, so
-    // warn first whenever any date has scores.
-    const saved = allScoreSheets(state, storage).filter((sheet) => !canChooseVariant(sheet));
-    if (saved.length > 0) {
-      const dates = saved.length === 1 ? `the scores for ${saved[0].date}` : `the scores for all ${saved.length} dates`;
+    const replaced = datesImportReplaces(state, storage);
+    if (replaced.length > 0) {
+      const dates = replaced.length === 1 ? `the scores for ${replaced[0]}` : `the scores for all ${replaced.length} dates`;
       const message = `Importing replaces ${dates} saved here with the Score File's. This cannot be undone. Export a Score File first to keep them.`;
       if (!window.confirm(message)) return;
     }
-    replaceAllScoreSheets(imported, storage);
-    // Show the date on screen if the Score File holds it, else its last date.
-    setState(imported.find(({ date }) => date === state.date) ?? imported.at(-1));
-    showScoreSheet(state);
+    showScoreSheet(importScoreSheets(imported, state, storage));
   }
 
   function render() {

@@ -1,5 +1,9 @@
 // State: the current Score Sheet (date, Player, Variant, Games) and the
 // operations that change it. Uses scoring/; knows nothing of the DOM or storage.
+//
+// An action that changes nothing returns the very same Score Sheet, not an
+// equal copy: the UI compares with === to enable Previous, Next and each
+// Frame, and to skip redrawing and auto-saving.
 
 import { scoreGame, totalsSoFar, ballsInTenthFrame, RULES } from '../scoring/index.js';
 
@@ -213,9 +217,12 @@ export function addGame(state) {
   return { ...state, games, cursor: { game: games.length - 1, frame: 0, ball: 0 } };
 }
 
+// Whether the Score Sheet has scores: any Ball bowled on it, a Miss included.
+export const hasScores = ({ games }) => games.some((game) => game.some((frame) => frame.length > 0));
+
 // The Variant is chosen once per Score Sheet: it can change only while no
 // Ball has been bowled.
-export const canChooseVariant = (state) => state.games.every((game) => game.every((frame) => frame.length === 0));
+export const canChooseVariant = (state) => !hasScores(state);
 
 export function setVariant(state, variant) {
   if (!VARIANTS.includes(variant) || variant === state.variant || !canChooseVariant(state)) return state;
