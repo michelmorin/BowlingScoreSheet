@@ -61,3 +61,10 @@ _Avoid_: Mode, game type
 **Score File**:
 A downloadable JSON file holding one or more **Score Sheets**, each with its date and **Variant**, exported to keep scores permanently and uploaded to restore them. Export asks whether to include only the **Score Sheet** on screen or every date's, when more than one date has scores. Uploading replaces every saved **Score Sheet**, on every date, with the file's, after a warning whenever any date has scores.
 _Avoid_: Save file, backup
+
+**Saved Score Sheets**:
+The **Score Sheets** kept in this browser: one per date that **has scores**, plus the one open when the app was left. Choosing a date shows its saved **Score Sheet**; Reset and uploading a **Score File** change them. A convenience on one device, not durable: the **Score File** is.
+_Avoid_: History, local backup
+
+**Has scores**:
+Said of a **Score Sheet** once any **Ball** has been bowled on it, a **Miss** included. Only then is it kept under its date among the **Saved Score Sheets**, and its **Variant** can no longer change.

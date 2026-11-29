@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createScoreSheet, togglePin, next, addGame, setPlayer } from '../src/state/index.js';
 import { toScoreFile, parseScoreFile, ScoreFileError, scoreFileName, autoSave, restoreAutoSave, savedScoreSheet, replaceAllScoreSheets, allScoreSheets, forgetAllScoreSheets } from '../src/storage/index.js';
+import { memoryStorage } from './memory-storage.js';
 
 const LEFT_TWO = 0, LEFT_THREE = 1, HEAD = 2, RIGHT_THREE = 3, RIGHT_TWO = 4;
 const ALL = [LEFT_TWO, LEFT_THREE, HEAD, RIGHT_THREE, RIGHT_TWO];
@@ -163,20 +164,10 @@ test('a refused Score Sheet is named by its date', () => {
   rejects(JSON.stringify(file), /Score Sheet 2 has no valid date/);
 });
 
-// An in-memory stand-in for window.localStorage.
-function memoryStorage() {
-  const items = new Map();
-  return {
-    getItem: (key) => (items.has(key) ? items.get(key) : null),
-    setItem: (key, value) => items.set(key, String(value)),
-    removeItem: (key) => items.delete(key),
-    get length() {
-      return items.size;
-    },
-    key: (index) => [...items.keys()][index] ?? null,
-    items,
-  };
-}
+test('a version 1 Score File\'s one Score Sheet is not named in the Game or Frame refused', () => {
+  rejects(withFrame(0, [[HEAD], [HEAD]]), /^Game 1, Frame 1 has Balls/);
+  rejects(scoreFile({ date: 'soon' }), /^This Score File has no valid date/);
+});
 
 test('an auto-saved Score Sheet is restored as it was left', () => {
   const storage = memoryStorage();

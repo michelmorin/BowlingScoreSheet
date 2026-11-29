@@ -2,7 +2,7 @@
 // Balls and Frames, and the marks shown for each Ball.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { todayISO, ballMarks, createScoreSheet, togglePin, pinDeck, next, previous, select, addGame, gameTotal, allGamesTotal, setVariant, canChooseVariant } from '../src/state/index.js';
+import { todayISO, ballMarks, createScoreSheet, togglePin, pinDeck, next, previous, select, addGame, gameTotal, allGamesTotal, setVariant, canChooseVariant, hasScores } from '../src/state/index.js';
 
 // Five-pin pins by position, left to right: 2, 3, 5 (head pin), 3, 2.
 const LEFT_TWO = 0, LEFT_THREE = 1, HEAD = 2, RIGHT_THREE = 3, RIGHT_TWO = 4;
@@ -238,4 +238,43 @@ test('the Variant can be chosen until the first Ball is bowled', () => {
   const bowled = next(sheet); // a Miss
   assert.equal(canChooseVariant(bowled), false);
   assert.equal(setVariant(bowled, 'ten-pin'), bowled);
+});
+
+test('a Score Sheet has scores once any Ball is bowled, a Miss included', () => {
+  assert.equal(hasScores(newSheet()), false);
+  assert.equal(hasScores(addGame(newSheet())), false);
+  assert.equal(hasScores(tap(newSheet(), HEAD)), true);
+  assert.equal(hasScores(next(newSheet())), true);
+  assert.equal(hasScores(addGame(next(newSheet()))), true);
+});
+
+// The UI enables Previous, Next and each Frame only when the action would
+// change something, and redraws only when an action returns a new Score Sheet.
+test('an action that changes nothing returns the very same Score Sheet', () => {
+  const sheet = newSheet();
+  assert.equal(previous(sheet), sheet, 'Previous on the first Ball');
+
+  const second = next(tap(sheet, HEAD)); // Frame 1, second Ball: the head pin down earlier
+  assert.equal(togglePin(second, HEAD), second, 'tapping a pin down on an earlier Ball');
+  assert.equal(select(second, { game: 0, frame: 4 }), second, 'selecting a Frame not reached yet');
+  assert.equal(select(second, { game: 0, frame: 0, ball: 2 }), second, 'selecting a Ball past the next one');
+  assert.equal(select(second, { game: 1, frame: 0 }), second, 'selecting a Game that does not exist');
+
+  assert.equal(setVariant(sheet, 'five-pin'), sheet, 'choosing the Variant already in use');
+  assert.equal(setVariant(sheet, 'nine-pin'), sheet, 'choosing an unknown Variant');
+  assert.equal(setVariant(second, 'ten-pin'), second, 'choosing a Variant once a Ball is bowled');
+
+  let finished = sheet;
+  for (let ball = 0; ball < 12; ball++) finished = next(tap(finished, ...ALL));
+  assert.equal(next(finished), finished, 'Next after the last Ball of the Game');
+});
+
+test('an action that changes something returns a new Score Sheet', () => {
+  const sheet = newSheet();
+  for (const changed of [togglePin(sheet, HEAD), next(sheet), addGame(sheet), setVariant(sheet, 'ten-pin')]) {
+    assert.notEqual(changed, sheet);
+  }
+  const second = next(sheet);
+  assert.notEqual(previous(second), second);
+  assert.notEqual(select(second, { game: 0, frame: 0 }), second);
 });
