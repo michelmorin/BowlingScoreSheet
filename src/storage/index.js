@@ -1,7 +1,7 @@
 // Storage: localStorage auto-save and Score File export/import with strict
 // validation (ADR-0001). Uses state/; knows nothing of the DOM.
 
-import { restoreScoreSheet, hasScores, isBall, isPossibleFrame, VARIANTS, PLAYER_MAX_LENGTH, FRAMES } from '../state/index.js';
+import { restoreScoreSheet, hasScores, isBall, isPossibleFrame, isVariant, VARIANTS, PLAYER_MAX_LENGTH } from '../state/index.js';
 
 const VERSION = 2;
 
@@ -51,7 +51,7 @@ export function parseScoreFile(text) {
 // `name`. With `prefixErrors`, a refused Game or Frame is named after
 // `name` too: needed to tell several Score Sheets apart.
 function readSheet({ date, player, variant, games }, { name, prefixErrors }) {
-  if (!VARIANTS.includes(variant)) throw new ScoreFileError(`${name} has an unknown Variant.`);
+  if (!isVariant(variant)) throw new ScoreFileError(`${name} has an unknown Variant.`);
   if (!isCalendarDate(date)) throw new ScoreFileError(`${name} has no valid date.`);
   if (typeof player !== 'string' || player.length > PLAYER_MAX_LENGTH) {
     throw new ScoreFileError(`${name} has a Player name that is not text of up to ${PLAYER_MAX_LENGTH} characters.`);
@@ -73,11 +73,14 @@ function isCalendarDate(date) {
   return parsed.getUTCFullYear() === year && parsed.getUTCMonth() === month - 1 && parsed.getUTCDate() === day;
 }
 
-// A Game's ten Frames, each Ball's pins in order, or a ScoreFileError
-// naming the first Frame or Ball that could not have been bowled.
+// A Game's Frames (the Variant's Frames per Game), each Ball's pins in
+// order, or a ScoreFileError naming the first Frame or Ball that could not
+// have been bowled.
 function readGame(frames, gameIndex, variant) {
   const game = `Game ${gameIndex + 1}`;
-  if (!Array.isArray(frames) || frames.length !== FRAMES) throw new ScoreFileError(`${game} does not have ten Frames.`);
+  const { framesPerGame } = VARIANTS[variant];
+  // Both Variants have ten Frames per Game; the message says so in words.
+  if (!Array.isArray(frames) || frames.length !== framesPerGame) throw new ScoreFileError(`${game} does not have ten Frames.`);
   return frames.map((balls, frameIndex) => {
     const where = `${game}, Frame ${frameIndex + 1}`;
     if (!Array.isArray(balls)) throw new ScoreFileError(`${where} is not a list of Balls.`);
