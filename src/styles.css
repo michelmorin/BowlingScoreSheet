@@ -330,15 +330,16 @@ button:disabled {
 }
 
 .balls {
-  display: grid;
-  /* minmax(0, …): a wide mark must not widen its column past the Frame. */
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  /* Boxes share the row and never grow past the Frame (flex-basis 0,
+     min-width 0); a two-digit mark's box takes a bigger share. */
+  display: flex;
   gap: 1px;
   /* Use the Frame's side padding: room for a two-digit mark in a narrow Frame. */
   margin: 0 -2px;
 }
 
 .ball {
+  flex: 1 1 0;
   min-width: 0;
   min-height: 1.5em;
   border: 1px solid var(--border);
@@ -347,12 +348,15 @@ button:disabled {
   font-weight: 600;
 }
 
-/* A two-digit Pinfall (10 to 13): narrower, so it fits its box. */
+/* A two-digit Pinfall (10 to 13): smaller, so it fits its box. Centered as a
+   flex item so that, in a very narrow Frame, it overflows both sides evenly.
+   No letter-spacing: it trails the last digit and pushes the mark off centre. */
 .ball.two-digit {
-  display: grid;
+  flex-grow: 1.5;
+  display: flex;
   align-items: center;
+  justify-content: center;
   font-size: 0.625rem;
-  letter-spacing: -0.08em;
 }
 
 .ball.current {
