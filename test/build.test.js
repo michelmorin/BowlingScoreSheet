@@ -68,9 +68,9 @@ test('built site references no external URLs', () => {
 });
 
 // Issue #29: offline support was removed, so the app no longer registers
-// a service worker (dist/sw.js only retires the old one).
+// a service worker.
 test('built app does not register a service worker', () => {
-  const scripts = readdirSync(outDir, { recursive: true }).filter((f) => f.endsWith('.js') && f !== 'sw.js');
+  const scripts = readdirSync(outDir, { recursive: true }).filter((f) => f.endsWith('.js'));
   assert.ok(scripts.length > 0, 'build produced scripts');
   for (const file of scripts) {
     assert.doesNotMatch(readFileSync(join(outDir, file), 'utf8'), /serviceWorker/, `${file} registers no service worker`);
