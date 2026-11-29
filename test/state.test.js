@@ -2,7 +2,7 @@
 // Balls and Frames, and the marks shown for each Ball.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { todayISO, ballMarks, createScoreSheet, togglePin, pinDeck, next, previous, select, addGame, gameTotal, allGamesTotal, setVariant, canChooseVariant, hasScores } from '../src/state/index.js';
+import { todayISO, ballMarks, createScoreSheet, togglePin, pinDeck, next, previous, select, addGame, scoreOf, allGamesTotal, setVariant, canChooseVariant, hasScores } from '../src/state/index.js';
 
 // Five-pin pins by position, left to right: 2, 3, 5 (head pin), 3, 2.
 const LEFT_TWO = 0, LEFT_THREE = 1, HEAD = 2, RIGHT_THREE = 3, RIGHT_TWO = 4;
@@ -163,11 +163,17 @@ test('Next after the last Ball of the Game is recorded changes nothing', () => {
   assert.equal(next(sheet), sheet);
 });
 
-test('a Game total counts every Ball so far, a Strike before its bonus included', () => {
-  assert.equal(gameTotal(newSheet().games[0], 'five-pin'), 0);
+test('a Game score counts every Ball so far, a Strike before its bonus included', () => {
+  assert.equal(scoreOf(newSheet().games[0], 'five-pin').gameScore, 0);
   // Frame 1 open (5 + 2 + Miss = 7); Frame 2 a Strike, still waiting on its bonus: 7 + 15.
   const sheet = next(tap(next(next(tap(next(tap(newSheet(), HEAD)), LEFT_TWO))), ...ALL));
-  assert.equal(gameTotal(sheet.games[0], 'five-pin'), 22);
+  const score = scoreOf(sheet.games[0], 'five-pin');
+  assert.equal(score.gameScore, 22);
+  assert.deepEqual(score.frames.slice(0, 3), [
+    { totalSoFar: 7, final: true },
+    { totalSoFar: 22, final: false },
+    { totalSoFar: null, final: false },
+  ]);
 });
 
 test('the all-Games total adds up every Game, including one in progress', () => {
@@ -225,7 +231,7 @@ test('ten-pin: twelve Strikes total 300', () => {
   let sheet = tenPinSheet();
   for (let ball = 0; ball < 12; ball++) sheet = next(tap(sheet, ...TEN_PINS));
   assert.deepEqual(sheet.games[0][9], [TEN_PINS, TEN_PINS, TEN_PINS]);
-  assert.equal(gameTotal(sheet.games[0], 'ten-pin'), 300);
+  assert.equal(scoreOf(sheet.games[0], 'ten-pin').gameScore, 300);
   assert.equal(allGamesTotal(sheet), 300);
 });
 
