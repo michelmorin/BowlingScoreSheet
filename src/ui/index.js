@@ -5,18 +5,12 @@
 import {
   todayISO,
   togglePin,
-  pinDeck,
   next,
   previous,
   select,
   addGame,
-  ballMarks,
-  scoreOf,
-  allGamesTotal,
   setPlayer,
   setVariant,
-  VARIANTS,
-  canChooseVariant,
   PLAYER_MAX_LENGTH,
 } from '../state/index.js';
 import { toScoreFile, parseScoreFile, scoreFileName, ScoreFileError, autoSave } from '../storage/index.js';
@@ -31,8 +25,7 @@ import {
   importScoreSheets,
 } from '../sheets/index.js';
 import { VARIANT_VIEWS } from './variants.js';
-
-const STATUS_NAMES = { standing: 'standing', down: 'down', earlier: 'down on an earlier Ball' };
+import { sheetView } from './view.js';
 
 // Create an element with attributes/properties and children (nodes or text).
 function h(tag, props = {}, ...children) {
@@ -146,14 +139,14 @@ export function mount(root) {
   const where = h('p', { class: 'where', 'aria-live': 'polite' });
   const pinBox = h('div', { class: 'pins' });
   let pins = [];
-  function buildPins() {
+  function buildPins(pinViews) {
     const { image, width, height } = VARIANT_VIEWS[state.variant];
-    pins = pinDeck(state).map((pin, index) =>
+    pins = pinViews.map((pin, index) =>
       h(
         'button',
         { type: 'button', class: `pin pin-${index}`, onclick: () => update(togglePin)(index) },
         h('img', { src: image, alt: '', width, height, draggable: false }),
-        h('span', { class: 'pin-value' }, String(pin.value)),
+        h('span', { class: 'pin-value' }, pin.value),
       ),
     );
     pinBox.className = `pins ${state.variant}`;
@@ -314,57 +307,43 @@ export function mount(root) {
     showScoreSheet(importScoreSheets(imported, state, storage));
   }
 
+  // Build the page from what view.js says to show; no display rules here.
   function render() {
-    const { game, frame, ball } = state.cursor;
-    variant.value = state.variant;
-    variant.disabled = !canChooseVariant(state);
-    if (pinBox.dataset.variant !== state.variant) buildPins();
-    where.textContent = `Game ${game + 1} · Frame ${frame + 1} · Ball ${ball + 1}`;
+    const view = sheetView(state);
+    variant.value = view.variant.value;
+    variant.disabled = view.variant.disabled;
+    if (pinBox.dataset.variant !== state.variant) buildPins(view.pins);
+    where.textContent = view.where;
 
-    pinDeck(state).forEach(({ status }, index) => {
+    view.pins.forEach((pin, index) => {
       const button = pins[index];
-      button.dataset.status = status;
-      button.disabled = status === 'earlier';
-      button.setAttribute('aria-pressed', String(status === 'down'));
-      button.setAttribute('aria-label', `${VARIANT_VIEWS[state.variant].pinNames[index]}, ${STATUS_NAMES[status]}`);
+      button.dataset.status = pin.status;
+      button.disabled = pin.disabled;
+      button.setAttribute('aria-pressed', String(pin.pressed));
+      button.setAttribute('aria-label', pin.label);
     });
-    prevButton.disabled = previous(state) === state;
-    nextButton.disabled = next(state) === state;
+    prevButton.disabled = view.previousDisabled;
+    nextButton.disabled = view.nextDisabled;
 
-    games.replaceChildren(...state.games.map(renderGame));
-    allGames.hidden = state.games.length < 2;
-    allGamesCount.textContent = `(${state.games.length})`;
-    allGamesValue.textContent = String(allGamesTotal(state));
+    games.replaceChildren(...view.games.map(renderGame));
+    allGames.hidden = view.allGames.hidden;
+    allGamesCount.textContent = view.allGames.count;
+    allGamesValue.textContent = view.allGames.total;
   }
 
-  function renderGame(frames, gameIndex) {
-    const score = scoreOf(frames, state.variant);
+  function renderGame(game) {
     return h(
       'article',
       { class: 'game' },
-      h(
-        'h2',
-        {},
-        `Game ${gameIndex + 1}`,
-        h('span', { class: 'game-total', 'aria-label': 'Total' }, String(score.gameScore)),
-      ),
-      h('ol', { class: 'frames' }, ...frames.map((balls, frameIndex) => renderFrame(balls, score.frames[frameIndex], gameIndex, frameIndex))),
+      h('h2', {}, game.title, h('span', { class: 'game-total', 'aria-label': 'Total' }, game.total)),
+      h('ol', { class: 'frames' }, ...game.frames.map(renderFrame)),
     );
   }
 
-  function renderFrame(balls, { totalSoFar, final }, gameIndex, frameIndex) {
-    const { cursor } = state;
-    const current = cursor.game === gameIndex && cursor.frame === frameIndex;
-    const marks = ballMarks(balls, state.variant);
-    const boxes = Array.from({ length: VARIANTS[state.variant].mostBallsPerFrame }, (_, ballIndex) =>
-      h('span', { class: current && cursor.ball === ballIndex ? 'ball current' : 'ball' }, marks[ballIndex] ?? ''),
+  function renderFrame(frame) {
+    const boxes = frame.balls.map(({ mark, current, twoDigit }) =>
+      h('span', { class: ['ball', current && 'current', twoDigit && 'two-digit'].filter(Boolean).join(' ') }, mark),
     );
-    const target = { game: gameIndex, frame: frameIndex };
-    // Until every Ball it waits on is bowled, in this Frame or an earlier one,
-    // a Frame shows its Total so far, dimmed.
-    const totalText = totalSoFar === null ? '' : String(totalSoFar);
-    const totalLabel = totalText && `, ${final ? 'Total' : 'Total so far'} ${totalText}`;
-    const label = `Frame ${frameIndex + 1}${marks.length ? `, Balls ${marks.join(' ')}` : ''}${totalLabel}`;
     return h(
       'li',
       {},
@@ -372,15 +351,15 @@ export function mount(root) {
         'button',
         {
           type: 'button',
-          class: current ? 'frame current' : 'frame',
-          disabled: !current && select(state, target) === state,
-          'aria-label': label,
-          'aria-current': current ? 'step' : 'false',
-          onclick: () => update(select)(target),
+          class: frame.current ? 'frame current' : 'frame',
+          disabled: frame.disabled,
+          'aria-label': frame.label,
+          'aria-current': frame.current ? 'step' : 'false',
+          onclick: () => update(select)(frame.target),
         },
-        h('span', { class: 'frame-number' }, String(frameIndex + 1)),
+        h('span', { class: 'frame-number' }, frame.number),
         h('span', { class: 'balls' }, ...boxes),
-        h('span', { class: final ? 'total' : 'total so-far' }, totalText),
+        h('span', { class: frame.total.final ? 'total' : 'total so-far' }, frame.total.text),
       ),
     );
   }
