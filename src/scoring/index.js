@@ -1,4 +1,4 @@
-// Scoring: pure functions from Balls to Frame Scores and Totals, per Variant.
+// Scoring: pure functions from Balls to Totals, per Variant.
 // No DOM, no storage, no imports from other layers; unit-tested with
 // `node --test` (ADR-0002).
 
@@ -46,60 +46,41 @@ function tenthFrameBalls(frame, rules) {
 
 // Score a Game under `variant`. `frames` holds up to the Variant's Frames
 // per Game, each an array of the Pinfall of each Ball bowled so far (a Miss
-// is 0). Returns a { frameScore, total } entry per Frame; both are null
-// until every Ball they depend on has been bowled. A Strike scores all the
-// pins plus the next two Balls, a Spare all the pins plus the next Ball;
-// the tenth Frame's bonus Balls are bowled within it.
+// is 0). One walk over the Balls gives, per Frame, its Total so far and
+// whether that Total is final:
+// - totalSoFar: every Ball bowled up to this Frame counts, and a Strike
+//   (all the pins plus the next two Balls) or Spare (all the pins plus the
+//   next Ball) counts its bonus Balls bowled so far; the tenth Frame's bonus
+//   Balls are bowled within it. Two five-pin Strikes alone give 30 then 45.
+//   null while the Frame has no Ball.
+// - final: every Ball this Frame and the Frames before it wait on has been
+//   bowled, so totalSoFar is the Total.
+// `gameScore` is the last Total so far, or 0 before the first Ball.
 export function scoreGame(frames, variant) {
   const rules = rulesOf(variant);
   const balls = frames.flat();
-  const scores = [];
+  const scoredFrames = [];
   let firstBall = 0; // index in `balls` of the current Frame's first Ball
   let total = 0;
+  let final = true;
+  let gameScore = 0;
 
   for (let frameIndex = 0; frameIndex < rules.framesPerGame; frameIndex++) {
     const frame = frames[frameIndex] ?? [];
     const later = balls.slice(firstBall + frame.length);
-    const frameScore = frameIndex === rules.framesPerGame - 1 ? scoreTenth(frame, rules) : scoreFrame(frame, later, rules);
-    total = total === null || frameScore === null ? null : total + frameScore;
-    scores.push({ frameScore, total });
-    firstBall += frame.length;
-  }
-  return scores;
-}
-
-// Frames 1–9: the bonus comes from `later`, the Balls bowled after this Frame.
-function scoreFrame(frame, later, rules) {
-  const bonusBalls = bonusBallsFor(frame, rules);
-  if (bonusBalls === 0) return frame.length === rules.ballsPerFrame ? sum(frame) : null;
-  return later.length >= bonusBalls ? rules.allPins + sum(later.slice(0, bonusBalls)) : null;
-}
-
-// Tenth Frame: its bonus Balls are bowled within it, so it scores its Balls.
-function scoreTenth(frame, rules) {
-  return frame.length === tenthFrameBalls(frame, rules) ? sum(frame) : null;
-}
-
-// Totals so far, for showing a Game in progress: like the Totals from
-// scoreGame(), but a Frame counts as soon as it has a Ball, with any Strike
-// or Spare bonus Balls bowled so far. Two five-pin Strikes alone give
-// [30, 45]. A Frame with no Balls yet gives null. Once every Ball is bowled
-// these equal the final Totals.
-export function totalsSoFar(frames, variant) {
-  const rules = rulesOf(variant);
-  const balls = frames.flat();
-  const totals = [];
-  let firstBall = 0;
-  let total = 0;
-
-  for (let frameIndex = 0; frameIndex < rules.framesPerGame; frameIndex++) {
-    const frame = frames[frameIndex] ?? [];
-    const later = balls.slice(firstBall + frame.length);
-    const bonusBalls = frameIndex < rules.framesPerGame - 1 ? bonusBallsFor(frame, rules) : 0;
+    const tenth = frameIndex === rules.framesPerGame - 1;
+    const bonusBalls = tenth ? 0 : bonusBallsFor(frame, rules);
+    const ownBallsBowled = tenth
+      ? frame.length === tenthFrameBalls(frame, rules)
+      : bonusBalls === 0
+        ? frame.length === rules.ballsPerFrame
+        : later.length >= bonusBalls;
 
     total += sum(frame) + sum(later.slice(0, bonusBalls));
-    totals.push(frame.length > 0 ? total : null);
+    final = final && ownBallsBowled;
+    if (frame.length > 0) gameScore = total;
+    scoredFrames.push({ totalSoFar: frame.length > 0 ? total : null, final });
     firstBall += frame.length;
   }
-  return totals;
+  return { frames: scoredFrames, gameScore };
 }

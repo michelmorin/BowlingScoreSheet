@@ -1,6 +1,6 @@
 # Bowling Score Sheet
 
-A live scoring aid for bowling. A Player's Balls are entered as they are bowled, and Frame Scores and Totals are calculated. Five-pin is the original variant; ten-pin is the other option.
+A live scoring aid for bowling. A Player's Balls are entered as they are bowled, and Totals are calculated. Five-pin is the original variant; ten-pin is the other option.
 
 ## Language
 
@@ -43,14 +43,14 @@ Knocking down all pins with two **Balls** of a **Frame**. It is worth all the pi
 _Avoid_: Cover
 
 **Frame Score**:
-The points credited to a **Frame**, including any **Strike** or **Spare** bonus.
+The points credited to a **Frame**, including any **Strike** or **Spare** bonus. Not shown on its own: each **Frame** shows its **Total**, which adds up the Frame Scores so far.
 
 **Total**:
 The **Player's** cumulative score through a **Frame**; the last **Frame's** Total is the **Game** score.
 _Avoid_: Running score
 
 **Total so far**:
-A **Total** for a **Game** in progress: every **Ball** bowled counts, and a **Strike** or **Spare** counts its bonus **Balls** bowled so far. Two five-pin **Strikes** alone give 30 then 45; two ten-pin **Strikes** give 20 then 30. It becomes the **Total** once every **Ball** it waits on is bowled, and is shown dimmed until then.
+A **Total** for a **Game** in progress: every **Ball** bowled counts, and a **Strike** or **Spare** counts its bonus **Balls** bowled so far. Two five-pin **Strikes** alone give 30 then 45; two ten-pin **Strikes** give 20 then 30. It becomes the **Total** once every **Ball** it waits on, in its **Frame** and the **Frames** before it, is bowled, and is shown dimmed until then.
 
 **Variant**:
 The set of scoring rules in use, either five-pin or ten-pin. A Variant defines exactly four things:

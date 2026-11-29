@@ -12,7 +12,6 @@ import {
   addGame,
   ballMarks,
   scoreOf,
-  gameTotal,
   allGamesTotal,
   setPlayer,
   setVariant,
@@ -339,7 +338,7 @@ export function mount(root) {
   }
 
   function renderGame(frames, gameIndex) {
-    const scores = scoreOf(frames, state.variant);
+    const score = scoreOf(frames, state.variant);
     return h(
       'article',
       { class: 'game' },
@@ -347,13 +346,13 @@ export function mount(root) {
         'h2',
         {},
         `Game ${gameIndex + 1}`,
-        h('span', { class: 'game-total', 'aria-label': 'Total' }, String(gameTotal(frames, state.variant))),
+        h('span', { class: 'game-total', 'aria-label': 'Total' }, String(score.gameScore)),
       ),
-      h('ol', { class: 'frames' }, ...frames.map((balls, frameIndex) => renderFrame(balls, scores[frameIndex], gameIndex, frameIndex))),
+      h('ol', { class: 'frames' }, ...frames.map((balls, frameIndex) => renderFrame(balls, score.frames[frameIndex], gameIndex, frameIndex))),
     );
   }
 
-  function renderFrame(balls, { total, totalSoFar }, gameIndex, frameIndex) {
+  function renderFrame(balls, { totalSoFar, final }, gameIndex, frameIndex) {
     const { cursor } = state;
     const current = cursor.game === gameIndex && cursor.frame === frameIndex;
     const marks = ballMarks(balls, state.variant);
@@ -361,9 +360,9 @@ export function mount(root) {
       h('span', { class: current && cursor.ball === ballIndex ? 'ball current' : 'ball' }, marks[ballIndex] ?? ''),
     );
     const target = { game: gameIndex, frame: frameIndex };
-    // Until its bonus Balls are bowled, a Frame shows its Total so far, dimmed.
-    const final = total !== null;
-    const totalText = final ? String(total) : totalSoFar === null ? '' : String(totalSoFar);
+    // Until every Ball it waits on is bowled, in this Frame or an earlier one,
+    // a Frame shows its Total so far, dimmed.
+    const totalText = totalSoFar === null ? '' : String(totalSoFar);
     const totalLabel = totalText && `, ${final ? 'Total' : 'Total so far'} ${totalText}`;
     const label = `Frame ${frameIndex + 1}${marks.length ? `, Balls ${marks.join(' ')}` : ''}${totalLabel}`;
     return h(

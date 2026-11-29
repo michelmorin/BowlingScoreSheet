@@ -5,7 +5,7 @@
 // equal copy: the UI compares with === to enable Previous, Next and each
 // Frame, and to skip redrawing and auto-saving.
 
-import { scoreGame, totalsSoFar, ballsInTenthFrame, VARIANTS, DEFAULT_VARIANT } from '../scoring/index.js';
+import { scoreGame, ballsInTenthFrame, VARIANTS, DEFAULT_VARIANT } from '../scoring/index.js';
 
 // Each Variant's rules, defined once in scoring/.
 export { VARIANTS };
@@ -231,21 +231,12 @@ export function setVariant(state, variant) {
 
 const pinfalls = (game, variant) => game.map((frame) => frame.map((ball) => pinfall(ball, variant)));
 
-// Each Frame's final Total (null until every Ball it needs is bowled) and
-// its Total so far (null until the Frame has a Ball), from scoring/.
-export function scoreOf(game, variant) {
-  const soFar = totalsSoFar(pinfalls(game, variant), variant);
-  return scoreGame(pinfalls(game, variant), variant).map(({ total }, i) => ({ total, totalSoFar: soFar[i] }));
-}
-
-// A Game's score so far: every Ball bowled, with Strike and Spare bonus
-// Balls bowled so far, or 0 before the first Ball.
-export function gameTotal(game, variant) {
-  return totalsSoFar(pinfalls(game, variant), variant).findLast((total) => total !== null) ?? 0;
-}
+// A Game scored from its Balls, by scoring/: each Frame's Total so far and
+// whether it is final, and the Game score so far (0 before the first Ball).
+export const scoreOf = (game, variant) => scoreGame(pinfalls(game, variant), variant);
 
 // Every Game on the Score Sheet added together, Games in progress included.
 export const allGamesTotal = (state) =>
-  state.games.reduce((sum, game) => sum + gameTotal(game, state.variant), 0);
+  state.games.reduce((sum, game) => sum + scoreOf(game, state.variant).gameScore, 0);
 
 export const setPlayer = (state, player) => ({ ...state, player });
