@@ -2,7 +2,7 @@
 // functions: five-pin from issue #2, ten-pin from issue #6.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { scoreGame, totalsSoFar, ballsInTenthFrame } from '../src/scoring/index.js';
+import { scoreGame, totalsSoFar, ballsInTenthFrame, VARIANTS, allPins } from '../src/scoring/index.js';
 
 const totals = (frames) => scoreGame(frames, 'five-pin').map((entry) => entry.total);
 const repeat = (n, frame) => Array.from({ length: n }, () => frame);
@@ -219,4 +219,25 @@ test('ten-pin: a mixed Game of Strikes, Spares, open Frames and Misses totals 16
   const frames = [[10], [7, 3], [9, 0], [10], [0, 8], [8, 2], [0, 6], [10], [10], [10, 8, 1]];
   assert.deepEqual(tenPinTotals(frames), [20, 39, 48, 66, 74, 84, 90, 120, 148, 167]);
   assert.deepEqual(totalsSoFar(frames, 'ten-pin'), [20, 39, 48, 66, 74, 84, 90, 120, 148, 167]);
+});
+
+// Each Variant is defined once, in scoring/; state, storage and the UI read it.
+test('every Variant defines its pin values, Balls per Frame, Frames per Game and most Balls per Frame', () => {
+  assert.ok(Object.keys(VARIANTS).length > 0);
+  for (const [variant, rules] of Object.entries(VARIANTS)) {
+    // Nothing else: the all-pins count is worked out from the pin values.
+    assert.deepEqual(Object.keys(rules).sort(), ['ballsPerFrame', 'framesPerGame', 'mostBallsPerFrame', 'pinValues'], variant);
+    assert.ok(rules.pinValues.length > 0 && rules.pinValues.every((value) => Number.isInteger(value) && value > 0), variant);
+    for (const count of [rules.ballsPerFrame, rules.framesPerGame, rules.mostBallsPerFrame]) {
+      assert.ok(Number.isInteger(count) && count > 0, variant);
+    }
+    // No Frame takes more Balls than a Frame can show: a tenth Frame of Strikes is the longest.
+    const strikes = Array.from({ length: rules.mostBallsPerFrame }, () => allPins(variant));
+    assert.equal(ballsInTenthFrame(strikes, variant), rules.mostBallsPerFrame, variant);
+  }
+});
+
+test('all the pins are worth 15 in five-pin and 10 in ten-pin', () => {
+  assert.equal(allPins('five-pin'), 15);
+  assert.equal(allPins('ten-pin'), 10);
 });

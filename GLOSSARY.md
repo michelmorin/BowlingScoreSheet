@@ -53,7 +53,13 @@ _Avoid_: Running score
 A **Total** for a **Game** in progress: every **Ball** bowled counts, and a **Strike** or **Spare** counts its bonus **Balls** bowled so far. Two five-pin **Strikes** alone give 30 then 45; two ten-pin **Strikes** give 20 then 30. It becomes the **Total** once every **Ball** it waits on is bowled, and is shown dimmed until then.
 
 **Variant**:
-The set of scoring rules in use, either five-pin (five pins worth 2, 3, 5, 3, 2) or ten-pin (ten pins worth 1 each). Chosen once per **Score Sheet**, before its first **Ball**.
+The set of scoring rules in use, either five-pin or ten-pin. A Variant defines exactly four things:
+- its pins and what each is worth: five-pin has five pins worth 2, 3, 5, 3, 2; ten-pin has ten pins worth 1 each. All the pins together are worth those values added up (15 or 10), never a separately stored number;
+- the most **Balls** a **Frame** takes when it ends without a **Strike** or **Spare**: three in five-pin, two in ten-pin;
+- how many **Frames** a **Game** has: ten in both;
+- the most **Balls** any **Frame** can take: three in both, in a tenth **Frame** of **Strikes**.
+
+Chosen once per **Score Sheet**, before its first **Ball**; a new **Score Sheet** starts on five-pin.
 _Avoid_: Mode, game type
 
 ## Saving

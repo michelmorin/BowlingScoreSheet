@@ -16,6 +16,7 @@ import {
   allGamesTotal,
   setPlayer,
   setVariant,
+  VARIANTS,
   canChooseVariant,
   PLAYER_MAX_LENGTH,
 } from '../state/index.js';
@@ -30,29 +31,9 @@ import {
   datesImportReplaces,
   importScoreSheets,
 } from '../sheets/index.js';
-import fivePinImage from '../assets/five-pin.gif';
-import tenPinImage from '../assets/ten-pin.png';
+import { VARIANT_VIEWS } from './variants.js';
 
-// Each Variant's name, pin names, and the pin image drawn on its deck with
-// that image's width and height.
-const VARIANT_VIEWS = {
-  'five-pin': {
-    name: 'Five-pin',
-    pinNames: ['Left 2', 'Left 3', 'Head pin', 'Right 3', 'Right 2'],
-    image: fivePinImage,
-    width: 155,
-    height: 335,
-  },
-  'ten-pin': {
-    name: 'Ten-pin',
-    pinNames: Array.from({ length: 10 }, (_, index) => (index === 0 ? 'Head pin' : `Pin ${index + 1}`)),
-    image: tenPinImage,
-    width: 512,
-    height: 1733,
-  },
-};
 const STATUS_NAMES = { standing: 'standing', down: 'down', earlier: 'down on an earlier Ball' };
-const BALLS_SHOWN = 3;
 
 // Create an element with attributes/properties and children (nodes or text).
 function h(tag, props = {}, ...children) {
@@ -376,7 +357,7 @@ export function mount(root) {
     const { cursor } = state;
     const current = cursor.game === gameIndex && cursor.frame === frameIndex;
     const marks = ballMarks(balls, state.variant);
-    const boxes = Array.from({ length: BALLS_SHOWN }, (_, ballIndex) =>
+    const boxes = Array.from({ length: VARIANTS[state.variant].mostBallsPerFrame }, (_, ballIndex) =>
       h('span', { class: current && cursor.ball === ballIndex ? 'ball current' : 'ball' }, marks[ballIndex] ?? ''),
     );
     const target = { game: gameIndex, frame: frameIndex };
