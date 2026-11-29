@@ -59,7 +59,7 @@ function tenthFrameBalls(frame, rules) {
 export function scoreGame(frames, variant) {
   const rules = rulesOf(variant);
   const balls = frames.flat();
-  const scored = [];
+  const scoredFrames = [];
   let firstBall = 0; // index in `balls` of the current Frame's first Ball
   let total = 0;
   let final = true;
@@ -70,17 +70,17 @@ export function scoreGame(frames, variant) {
     const later = balls.slice(firstBall + frame.length);
     const tenth = frameIndex === rules.framesPerGame - 1;
     const bonusBalls = tenth ? 0 : bonusBallsFor(frame, rules);
-    const bowled = tenth
+    const ownBallsBowled = tenth
       ? frame.length === tenthFrameBalls(frame, rules)
       : bonusBalls === 0
         ? frame.length === rules.ballsPerFrame
         : later.length >= bonusBalls;
 
     total += sum(frame) + sum(later.slice(0, bonusBalls));
-    final = final && bowled;
+    final = final && ownBallsBowled;
     if (frame.length > 0) gameScore = total;
-    scored.push({ totalSoFar: frame.length > 0 ? total : null, final });
+    scoredFrames.push({ totalSoFar: frame.length > 0 ? total : null, final });
     firstBall += frame.length;
   }
-  return { frames: scored, gameScore };
+  return { frames: scoredFrames, gameScore };
 }

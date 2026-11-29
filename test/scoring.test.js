@@ -107,7 +107,7 @@ test('Totals so far count the Balls of a Frame still being bowled', () => {
   assert.deepEqual(soFar([[5, 3, 2], [5]]).slice(0, 3), [10, 15, null]);
 });
 
-test('a Total stays final once an earlier Frame is final, but not before', () => {
+test('a Total is final only once every earlier Frame is final', () => {
   // Frame 2 is open and complete, yet waits on Frame 1's Strike bonus.
   const game = scoreGame([[15], [3, 2, 0]], 'five-pin');
   assert.deepEqual(game.frames.slice(0, 2), [final(20), final(25)]);

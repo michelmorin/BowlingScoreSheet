@@ -360,7 +360,8 @@ export function mount(root) {
       h('span', { class: current && cursor.ball === ballIndex ? 'ball current' : 'ball' }, marks[ballIndex] ?? ''),
     );
     const target = { game: gameIndex, frame: frameIndex };
-    // Until its bonus Balls are bowled, a Frame shows its Total so far, dimmed.
+    // Until every Ball it waits on is bowled, in this Frame or an earlier one,
+    // a Frame shows its Total so far, dimmed.
     const totalText = totalSoFar === null ? '' : String(totalSoFar);
     const totalLabel = totalText && `, ${final ? 'Total' : 'Total so far'} ${totalText}`;
     const label = `Frame ${frameIndex + 1}${marks.length ? `, Balls ${marks.join(' ')}` : ''}${totalLabel}`;
