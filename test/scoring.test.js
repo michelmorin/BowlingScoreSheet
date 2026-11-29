@@ -1,7 +1,8 @@
-// Five-pin scoring rules from issue #2, checked through scoreGame(, 'five-pin').
+// Scoring rules for both Variants, checked through the scoring module's public
+// functions: five-pin from issue #2, ten-pin from issue #6.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { scoreGame, totalsSoFar } from '../src/scoring/index.js';
+import { scoreGame, totalsSoFar, ballsInTenthFrame } from '../src/scoring/index.js';
 
 const totals = (frames) => scoreGame(frames, 'five-pin').map((entry) => entry.total);
 const repeat = (n, frame) => Array.from({ length: n }, () => frame);
@@ -151,4 +152,71 @@ test('ten-pin Totals so far: a Strike counts 10 before its bonus Balls are bowle
   assert.deepEqual(totalsSoFar([[10], [10]], 'ten-pin').slice(0, 3), [20, 30, null]);
   const perfect = [...repeat(9, [10]), [10, 10, 10]];
   assert.deepEqual(totalsSoFar(perfect, 'ten-pin'), tenPinTotals(perfect));
+});
+
+// How many Balls the tenth Frame takes, from the Pinfalls bowled in it so far.
+test('tenth Frame takes three Balls in five-pin, whatever is bowled', () => {
+  for (const frame of [[], [5, 3], [15], [10, 5], [15, 10]]) {
+    assert.equal(ballsInTenthFrame(frame, 'five-pin'), 3, `five-pin ${JSON.stringify(frame)}`);
+  }
+});
+
+test('ten-pin tenth Frame takes two Balls when open, three after a Strike or Spare', () => {
+  assert.equal(ballsInTenthFrame([], 'ten-pin'), 2);
+  assert.equal(ballsInTenthFrame([6], 'ten-pin'), 2);
+  assert.equal(ballsInTenthFrame([6, 2], 'ten-pin'), 2);
+  assert.equal(ballsInTenthFrame([10], 'ten-pin'), 3);
+  assert.equal(ballsInTenthFrame([6, 4], 'ten-pin'), 3);
+});
+
+test('a Game with no Balls yet has no Frame Scores, Totals or Totals so far', () => {
+  const nothing = Array.from({ length: 10 }, () => null);
+  for (const variant of ['five-pin', 'ten-pin']) {
+    const game = scoreGame([], variant);
+    assert.deepEqual(game.map((entry) => entry.frameScore), nothing, variant);
+    assert.deepEqual(game.map((entry) => entry.total), nothing, variant);
+    assert.deepEqual(totalsSoFar([], variant), nothing, variant);
+  }
+});
+
+test('clearing every pin with the second Ball after a Miss is a Spare, not a Strike', () => {
+  // Five-pin: 15 + the next one Ball (5) = 20, not 15 + the next two.
+  const fivePin = scoreGame([[0, 15], [5, 3, 0]], 'five-pin');
+  assert.deepEqual(fivePin[0], { frameScore: 20, total: 20 });
+  assert.deepEqual(fivePin[1], { frameScore: 8, total: 28 });
+  // Ten-pin: 10 + the next one Ball (4) = 14.
+  const tenPin = scoreGame([[0, 10], [4, 2]], 'ten-pin');
+  assert.deepEqual(tenPin[0], { frameScore: 14, total: 14 });
+  assert.deepEqual(tenPin[1], { frameScore: 6, total: 20 });
+});
+
+test('five-pin: clearing the pins on the third Ball of an early Frame earns no bonus', () => {
+  // 5 + 5 + 5 = 15 with no bonus Ball; the next Frame's 3 is not added to it.
+  const game = scoreGame([[5, 5, 5], [3, 0, 0]], 'five-pin');
+  assert.deepEqual(game[0], { frameScore: 15, total: 15 });
+  assert.deepEqual(game[1], { frameScore: 3, total: 18 });
+});
+
+test('five-pin: an eighth-Frame Strike takes its bonus from the ninth and tenth Frames', () => {
+  const game = scoreGame([...misses(7), [15], [15], [15, 5, 0]], 'five-pin');
+  // Frame 8: 15 + 15 + 15 = 45. Frame 9: 15 + 15 + 5 = 35. Frame 10: 20.
+  assert.deepEqual(game.slice(7).map((entry) => entry.total), [45, 80, 100]);
+  assert.deepEqual(game.slice(7).map((entry) => entry.frameScore), [45, 35, 20]);
+});
+
+test('ten-pin: a ninth-Frame Strike takes its bonus from the tenth Frame', () => {
+  const misses = repeat(8, [0, 0]);
+  // Tenth Frame all Strikes: Frame 9 = 10 + 10 + 10 = 30, Frame 10 = 30.
+  const strikes = scoreGame([...misses, [10], [10, 10, 10]], 'ten-pin');
+  assert.deepEqual(strikes.slice(8), [{ frameScore: 30, total: 30 }, { frameScore: 30, total: 60 }]);
+  // Open tenth Frame: Frame 9 = 10 + 3 + 4 = 17, Frame 10 = 7.
+  const open = scoreGame([...misses, [10], [3, 4]], 'ten-pin');
+  assert.deepEqual(open.slice(8), [{ frameScore: 17, total: 17 }, { frameScore: 7, total: 24 }]);
+});
+
+test('ten-pin: a mixed Game of Strikes, Spares, open Frames and Misses totals 167', () => {
+  // X, 7/, 9-, X, -8, 8/, -6, X, X, X81: the widely published 167 example.
+  const frames = [[10], [7, 3], [9, 0], [10], [0, 8], [8, 2], [0, 6], [10], [10], [10, 8, 1]];
+  assert.deepEqual(tenPinTotals(frames), [20, 39, 48, 66, 74, 84, 90, 120, 148, 167]);
+  assert.deepEqual(totalsSoFar(frames, 'ten-pin'), [20, 39, 48, 66, 74, 84, 90, 120, 148, 167]);
 });
