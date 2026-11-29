@@ -44,7 +44,7 @@ test('built index.html carries a strict Content-Security-Policy', () => {
   assert.deepEqual(csp['style-src'], ["'self'"]);
   assert.deepEqual(csp['object-src'], ["'none'"]);
   assert.deepEqual(csp['base-uri'], ["'none'"]);
-  assert.deepEqual(csp['worker-src'], ["'self'"], 'the service worker (issue #7) may load only from the site');
+  assert.equal(csp['worker-src'], undefined, 'no service worker is registered since issue #29');
   for (const [name, sources] of Object.entries(csp)) {
     for (const forbiddenSource of ["'unsafe-inline'", "'unsafe-eval'", '*', 'http:', 'https:', 'data:']) {
       assert.ok(!sources.includes(forbiddenSource), `${name} must not allow ${forbiddenSource}`);
@@ -67,7 +67,18 @@ test('built site references no external URLs', () => {
   assert.deepEqual(external, []);
 });
 
-// Issue #7: installable offline PWA.
+// Issue #29: offline support was removed, so the app no longer registers
+// a service worker (dist/sw.js only retires the old one).
+test('built app does not register a service worker', () => {
+  const scripts = readdirSync(outDir, { recursive: true }).filter((f) => f.endsWith('.js') && f !== 'sw.js');
+  assert.ok(scripts.length > 0, 'build produced scripts');
+  for (const file of scripts) {
+    assert.doesNotMatch(readFileSync(join(outDir, file), 'utf8'), /serviceWorker/, `${file} registers no service worker`);
+  }
+});
+
+// Issue #7, kept by issue #29: the manifest still lets the app be added to
+// the home screen, without offline support.
 
 // Width and height from a PNG's IHDR chunk.
 function pngSize(file) {
