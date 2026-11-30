@@ -1,5 +1,6 @@
 {
-  // Type-check the plain-JS sources with TypeScript (dev-only, ADR-0002).
+  // Type-check the plain-JS sources with TypeScript. It is a dev dependency
+  // only, never shipped, so ADR-0002's no-runtime-dependency rule holds.
   // Run with `npm run typecheck`; nothing is emitted.
   "compilerOptions": {
     "checkJs": true,

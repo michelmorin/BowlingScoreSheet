@@ -8,13 +8,19 @@ import { fileURLToPath } from 'node:url';
 
 const src = fileURLToPath(new URL('../src', import.meta.url));
 
-// Every way of turning a string into DOM nodes.
+// The common DOM properties and methods that parse a string as HTML.
 const HTML_SINKS = /\b(innerHTML|outerHTML|insertAdjacentHTML)\b/;
 
-// Comments may name the rule ("never innerHTML"); only code counts.
+// Comments may name the rule ("never innerHTML"); only code counts. A rough
+// strip, not a parser: `//` inside a string (other than after `:`, as in a
+// URL) also ends the line, which can only hide an offender, never invent one.
 function withoutComments(code) {
-  // Keep a block comment's newlines so reported line numbers stay right.
-  return code.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, '')).replace(/(^|[^:])\/\/.*$/gm, '$1');
+  return (
+    code
+      // Keep a block comment's newlines so reported line numbers stay right.
+      .replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ''))
+      .replace(/(^|[^:])\/\/.*$/gm, '$1')
+  );
 }
 
 test('no code under src/ builds DOM from HTML strings (ADR-0002)', () => {
