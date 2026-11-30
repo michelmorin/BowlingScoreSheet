@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "node --test",
-    "typecheck": "tsc -p jsconfig.json"
+    "typecheck": "tsc -p jsconfig.json",
+    "screenshot": "node scripts/screenshot.js"
   },
   "devDependencies": {
     "typescript": "7.0.2",
