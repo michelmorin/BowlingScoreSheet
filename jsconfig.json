@@ -1,0 +1,17 @@
+{
+  // Type-check the plain-JS sources with TypeScript (dev-only, ADR-0002).
+  // Run with `npm run typecheck`; nothing is emitted.
+  "compilerOptions": {
+    "checkJs": true,
+    // Plain JS has no annotations; flag real slips, not missing types.
+    "strict": false,
+    "noEmit": true,
+    "target": "es2023",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "types": ["vite/client"],
+    "skipLibCheck": true
+  },
+  "include": ["src"]
+}
