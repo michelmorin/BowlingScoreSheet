@@ -191,6 +191,7 @@ export function mount(root) {
   const scopeTitle = h('h2');
   const scopeMessage = h('p');
   const scopeAll = h('button', { class: 'file-button', value: 'all' });
+  /** @type {(scope: string) => void} */
   let scopeChosen = () => {};
   const scopeChoice = h(
     'dialog',
