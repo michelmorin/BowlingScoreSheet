@@ -1,15 +1,14 @@
 // Screenshot a seeded Score Sheet in headless Chrome (issue #37), to check a
 // UI change by eye. Builds the site, serves it, seeds localStorage through
 // the app's own auto-save, and writes one PNG per viewport width.
+// `npm run screenshot -- --help` lists the options (USAGE below).
 //
-//   npm run screenshot -- --balls '[[0,1,2,3],[4],[]]' --widths 390,1000 --out DIR
-//
-// Run with --help for every option. No dependency beyond Vite and Chrome:
+// No dependency beyond Vite and Chrome:
 // Chrome is driven over its DevTools protocol with Node's own WebSocket.
 
 import { spawn, execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,6 +27,8 @@ const USAGE = `Usage: npm run screenshot -- --balls JSON --out DIR [options]
   --variant NAME   five-pin (default) or ten-pin
   --widths LIST    viewport widths in CSS pixels, comma-separated (default 390,1000)
   --out DIR        directory for the PNGs: games-<width>.png, or page-<width>.png
+
+Example: npm run screenshot -- --balls '[[0,1,2,3],[4],[2]]' --widths 390,1000 --out shots
   --page           capture the whole page instead of only the Games area
   --scale N        device scale factor (default 3), so a Ball mark touching
                    its box's edge is visible
@@ -46,6 +47,12 @@ export function seedStorage({ balls, variant = 'five-pin', date = todayISO() }) 
   });
   return [...items];
 }
+
+// What a screenshot covers: its file name prefix and the element clipped to.
+const AREAS = {
+  games: { name: 'games', selector: '.games' },
+  page: { name: 'page', selector: 'body' },
+};
 
 function parseOptions(argv) {
   const { values } = parseArgs({
@@ -80,7 +87,7 @@ function parseOptions(argv) {
     variant: values.variant,
     widths,
     out: resolve(values.out),
-    area: values.page ? 'page' : 'games',
+    area: values.page ? AREAS.page : AREAS.games,
     scale: Number(values.scale),
     chrome: values.chrome ?? findChrome(),
   };
@@ -112,7 +119,7 @@ function build(outDir) {
   );
 }
 
-const TYPES = {
+const CONTENT_TYPES = {
   '.html': 'text/html',
   '.js': 'text/javascript',
   '.css': 'text/css',
@@ -126,26 +133,37 @@ const TYPES = {
 // Serve the built site on a free localhost port; resolves to its origin.
 function serve(dir, server) {
   server.on('request', (request, response) => {
-    const path = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
-    const file = join(dir, path === '/' ? 'index.html' : path);
-    if (!file.startsWith(dir + sep) || !existsSync(file)) {
-      response.writeHead(404).end();
-      return;
+    try {
+      const path = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
+      const file = join(dir, path === '/' ? 'index.html' : path);
+      if (!file.startsWith(dir + sep) || !existsSync(file) || !statSync(file).isFile()) {
+        response.writeHead(404).end();
+        return;
+      }
+      response.writeHead(200, { 'content-type': CONTENT_TYPES[extname(file)] ?? 'application/octet-stream' });
+      response.end(readFileSync(file));
+    } catch {
+      // A malformed URL is the page's problem, not a reason to stop.
+      response.writeHead(400).end();
     }
-    response.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' });
-    response.end(readFileSync(file));
   });
   return new Promise((done) => server.listen(0, '127.0.0.1', () => done(`http://127.0.0.1:${server.address().port}`)));
 }
 
-// Start headless Chrome; resolves to the WebSocket URL of its first page.
-async function launchChrome(binary, profileDir) {
-  const chrome = spawn(
+// Start headless Chrome. The caller owns the process from here, so it can
+// stop it even when Chrome never becomes ready.
+function launchChrome(binary, profileDir) {
+  return spawn(
     binary,
     ['--headless', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--no-default-browser-check',
-      `--user-data-dir=${profileDir}`, '--remote-debugging-port=0', 'about:blank'],
+      // No disk cache: its writer processes outlive Chrome and race the cleanup.
+      '--disk-cache-size=1', `--user-data-dir=${profileDir}`, '--remote-debugging-port=0', 'about:blank'],
     { stdio: ['ignore', 'ignore', 'pipe'] },
   );
+}
+
+// The WebSocket URL of Chrome's first page, once it is ready.
+async function pageSocketUrl(chrome, binary) {
   const port = await new Promise((done, fail) => {
     let log = '';
     chrome.stderr.on('data', (chunk) => {
@@ -158,8 +176,11 @@ async function launchChrome(binary, profileDir) {
   });
   const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
   const page = targets.find((target) => target.type === 'page');
-  return { chrome, pageUrl: page.webSocketDebuggerUrl };
+  if (!page) throw new Error('Chrome opened no page');
+  return page.webSocketDebuggerUrl;
 }
+
+const hasExited = (process) => process.exitCode !== null || process.signalCode !== null;
 
 // A minimal DevTools protocol client: send(method, params) and once(event).
 async function connect(url) {
@@ -169,28 +190,38 @@ async function connect(url) {
     socket.onerror = () => fail(new Error(`cannot connect to Chrome at ${url}`));
   });
   let lastId = 0;
-  const pending = new Map();
-  const waiting = new Map();
+  // Replies by command id, and event waiters by event name: each settles once.
+  const replies = new Map();
+  const waiters = [];
   socket.onmessage = ({ data }) => {
     const message = JSON.parse(data);
     if (message.id) {
-      const { done, fail } = pending.get(message.id);
-      pending.delete(message.id);
+      const { done, fail } = replies.get(message.id);
+      replies.delete(message.id);
       if (message.error) fail(new Error(message.error.message));
       else done(message.result);
-    } else {
-      waiting.get(message.method)?.(message.params);
-      waiting.delete(message.method);
+      return;
     }
+    for (const waiter of waiters.filter((w) => w.method === message.method)) {
+      waiters.splice(waiters.indexOf(waiter), 1);
+      waiter.done(message.params);
+    }
+  };
+  // Chrome gone: fail everything still waiting rather than hang.
+  socket.onclose = () => {
+    const gone = new Error('Chrome closed the DevTools connection');
+    for (const { fail } of replies.values()) fail(gone);
+    for (const { fail } of waiters.splice(0)) fail(gone);
+    replies.clear();
   };
   return {
     send: (method, params = {}) =>
       new Promise((done, fail) => {
         const id = ++lastId;
-        pending.set(id, { done, fail });
+        replies.set(id, { done, fail });
         socket.send(JSON.stringify({ id, method, params }));
       }),
-    once: (method) => new Promise((done) => waiting.set(method, done)),
+    once: (method) => new Promise((done, fail) => waiters.push({ method, done, fail })),
     close: () => socket.close(),
   };
 }
@@ -218,16 +249,35 @@ async function main(argv) {
     console.log(USAGE);
     return;
   }
-  const work = mkdtempSync(join(tmpdir(), 'bss-screenshot-'));
+  const workDir = mkdtempSync(join(tmpdir(), 'bss-screenshot-'));
   const server = createServer();
   let chrome;
   let page;
+  // Stop Chrome, then drop the temp folder: Chrome writes its profile there
+  // until it has exited.
+  async function cleanUp() {
+    page?.close();
+    server.close();
+    if (chrome && !hasExited(chrome)) {
+      const exited = new Promise((done) => chrome.once('exit', done));
+      chrome.kill();
+      await exited;
+    }
+    try {
+      rmSync(workDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    } catch (error) {
+      // The screenshots are written; a leftover temp folder is not a failure.
+      console.warn(`screenshot: could not remove ${workDir}: ${error.message}`);
+    }
+  }
+  // Ctrl-C skips `finally`.
+  const interrupted = () => cleanUp().then(() => process.exit(130));
+  process.once('SIGINT', interrupted);
   try {
-    build(join(work, 'site'));
-    const origin = await serve(join(work, 'site'), server);
-    const launched = await launchChrome(options.chrome, join(work, 'profile'));
-    chrome = launched.chrome;
-    page = await connect(launched.pageUrl);
+    build(join(workDir, 'site'));
+    const origin = await serve(join(workDir, 'site'), server);
+    chrome = launchChrome(options.chrome, join(workDir, 'profile'));
+    page = await connect(await pageSocketUrl(chrome, options.chrome));
     await page.send('Page.enable');
 
     // Seed on the site's own origin, so the app reads it at startup.
@@ -247,10 +297,9 @@ async function main(argv) {
         mobile: width < 600,
       });
       await open(page, `${origin}/index.html`);
-      const selector = options.area === 'games' ? '.games' : 'body';
       const box = await evaluate(
         page,
-        `(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
+        `(() => { const r = document.querySelector(${JSON.stringify(options.area.selector)}).getBoundingClientRect();
           return { x: r.x + scrollX, y: r.y + scrollY, width: r.width, height: r.height }; })()`,
       );
       const { data } = await page.send('Page.captureScreenshot', {
@@ -258,16 +307,13 @@ async function main(argv) {
         captureBeyondViewport: true,
         clip: { ...box, scale: 1 },
       });
-      const file = join(options.out, `${options.area}-${width}.png`);
+      const file = join(options.out, `${options.area.name}-${width}.png`);
       writeFileSync(file, Buffer.from(data, 'base64'));
       console.log(file);
     }
   } finally {
-    page?.close();
-    chrome?.kill();
-    server.close();
-    if (chrome) await new Promise((done) => (chrome.exitCode === null ? chrome.once('exit', done) : done()));
-    rmSync(work, { recursive: true, force: true });
+    process.off('SIGINT', interrupted);
+    await cleanUp();
   }
 }
 
