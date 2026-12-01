@@ -92,7 +92,7 @@ If the spec is missing, skip the Spec sub-agent and note this in the final repor
 
 ### 6. Aggregate
 
-Open the report with the `## Scans` block from step 2. When any scan says `FAIL`, put **Review fails: a scan found a hard failure** on the line above it, whatever the sub-agents report.
+Open the report with the `## Scans` block from step 2. When any scan says `FAIL`, put **Review fails: a scan found a hard failure** on the line above it, whatever the sub-agents report. Otherwise, when any scan says `DID NOT RUN`, put **Review incomplete: a scan did not run** there instead, and repeat that line after the summary lines, so a clean summary doesn't read as a clean change.
 
 Then present the three reports under `## Standards`, `## Spec` and `## Security` headings, verbatim or lightly cleaned, keeping each finding's hard-failure or judgement-call mark. Keep the findings inside the axis that raised them, in that axis's order, because the axes are deliberately separate (see _Why separate axes_).
 
@@ -100,7 +100,7 @@ End with one summary line per axis (Standards, Spec, Security): its total findin
 
 ## Why separate axes
 
-A change can pass one axis and fail the other:
+A change can pass one axis and fail another:
 
 - Code that follows every standard but implements the wrong thing → **Standards pass, Spec fail.**
 - Code that does exactly what the issue asked but breaks the project's conventions → **Spec pass, Standards fail.**
