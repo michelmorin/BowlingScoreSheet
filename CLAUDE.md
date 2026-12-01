@@ -10,4 +10,4 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/ag
 
 ### Skill ownership
 
-`implement`, `code-review` and `screenshot` are project-owned: edit them in place. Every other skill is pinned to `mattpocock/skills` in `skills-lock.json`; change those upstream or by reinstalling, not by hand.
+Skills in `skills-lock.json` are pinned to `mattpocock/skills`: change them upstream or by reinstalling. Every other skill is project-owned: edit it in place. To change a pinned skill, fork it like `implement`: remove it from `skills-lock.json` and note the upstream commit at its top.
