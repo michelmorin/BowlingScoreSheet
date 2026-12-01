@@ -236,6 +236,26 @@ async function evaluate(page, expression) {
   return result.value;
 }
 
+/**
+ * Call `fn` in the page with `args` passed as values, so no data is ever
+ * spliced into code the page runs.
+ * @template {unknown[]} A
+ * @param {(...args: A) => unknown} fn runs in the page: it can't close over anything here
+ * @param {A} args JSON-serialisable
+ */
+async function call(page, fn, ...args) {
+  const { result: global } = await page.send('Runtime.evaluate', { expression: 'globalThis' });
+  const { result, exceptionDetails } = await page.send('Runtime.callFunctionOn', {
+    objectId: global.objectId,
+    functionDeclaration: fn.toString(),
+    arguments: args.map((value) => ({ value })),
+    awaitPromise: true,
+    returnByValue: true,
+  });
+  if (exceptionDetails) throw new Error(`in page: ${exceptionDetails.exception?.description ?? exceptionDetails.text}`);
+  return result.value;
+}
+
 async function open(page, url) {
   const loaded = page.once('Page.loadEventFired');
   await page.send('Page.navigate', { url });
@@ -283,9 +303,13 @@ async function main(argv) {
     // Seed on the site's own origin, so the app reads it at startup.
     await open(page, `${origin}/index.html`);
     const entries = seedStorage({ balls: options.balls, variant: options.variant });
-    await evaluate(
+    await call(
       page,
-      `localStorage.clear(); for (const [key, value] of ${JSON.stringify(entries)}) localStorage.setItem(key, value);`,
+      (/** @type {[string, string][]} */ seed) => {
+        localStorage.clear();
+        for (const [key, value] of seed) localStorage.setItem(key, value);
+      },
+      entries,
     );
 
     mkdirSync(options.out, { recursive: true });
@@ -297,10 +321,13 @@ async function main(argv) {
         mobile: width < 600,
       });
       await open(page, `${origin}/index.html`);
-      const box = await evaluate(
+      const box = await call(
         page,
-        `(() => { const r = document.querySelector(${JSON.stringify(options.area.selector)}).getBoundingClientRect();
-          return { x: r.x + scrollX, y: r.y + scrollY, width: r.width, height: r.height }; })()`,
+        (/** @type {string} */ selector) => {
+          const r = /** @type {Element} */ (document.querySelector(selector)).getBoundingClientRect();
+          return { x: r.x + scrollX, y: r.y + scrollY, width: r.width, height: r.height };
+        },
+        options.area.selector,
       );
       const { data } = await page.send('Page.captureScreenshot', {
         format: 'png',
