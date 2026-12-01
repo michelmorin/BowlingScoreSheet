@@ -24,7 +24,7 @@ Capture the diff command once: `git diff <fixed-point>...HEAD` (three-dot, so th
 
 Before going further, confirm the fixed point resolves (`git rev-parse <fixed-point>`) and the diff is non-empty. A bad ref or empty diff should fail here, not inside two parallel sub-agents.
 
-The review covers commits only. If `git status --porcelain` prints anything, tell the user those files fall outside the review and ask them to commit before you continue.
+The review covers commits only, even when the caller asks for uncommitted changes. If `git status --porcelain` prints anything, tell the user those files fall outside the review and ask them to commit. If they decline, review the commits only and list the left-out files in the final report.
 
 ### 2. Identify the spec source
 
