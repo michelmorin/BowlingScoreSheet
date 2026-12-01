@@ -5,10 +5,7 @@
 //
 //   node scripts/review-scans.js <fixed-point>
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
-
-// gitleaks exits 1 on its own errors too; a distinct code tells a finding apart.
-const LEAKS_FOUND = 3;
+import { INSTALL_GITLEAKS, LEAKS_FOUND, scanCommits } from './gitleaks.js';
 
 /**
  * @typedef {object} ScanResult
@@ -18,50 +15,36 @@ const LEAKS_FOUND = 3;
  */
 
 /**
- * The secret and personal-data scan on the commits since `fixedPoint`.
- * @param {string} fixedPoint
+ * The secret and personal-data scan on the commits since `base`.
+ * @param {string} base the fixed point's commit SHA
  * @returns {ScanResult}
  */
-function secretScan(fixedPoint) {
+function secretScan(base) {
   const name = 'Secret and personal-data scan (gitleaks)';
-  const config = fileURLToPath(new URL('../.gitleaks.toml', import.meta.url));
-  const scan = spawnSync(
-    'gitleaks',
-    [
-      'git',
-      '--config',
-      config,
-      '--log-opts',
-      `${fixedPoint}..HEAD`,
-      '--exit-code',
-      String(LEAKS_FOUND),
-      '--redact',
-      '--no-banner',
-      '--log-level',
-      'error',
-      '--report-format',
-      'json',
-      '--report-path',
-      '-',
-    ],
-    { encoding: 'utf8' },
-  );
+  const range = `${base}..HEAD`;
+  const scan = scanCommits(range, ['--log-level', 'error', '--report-format', 'json', '--report-path', '-'], {
+    encoding: 'utf8',
+  });
   if (scan.error) {
     return {
       name,
       status: 'not run',
       details: [
-        'gitleaks is not installed. Install it (macOS: `brew install gitleaks`; others:',
-        'https://github.com/gitleaks/gitleaks#installing), then run the scan from the repo root:',
-        `\`gitleaks git --config .gitleaks.toml --log-opts "${fixedPoint}..HEAD" --redact --verbose\``,
+        `gitleaks is not installed. ${INSTALL_GITLEAKS} Then run the scan from the repo root:`,
+        `\`gitleaks git --config .gitleaks.toml --log-opts "${range}" --redact --verbose\``,
       ],
     };
   }
   if (scan.status === 0) return { name, status: 'pass', details: [] };
-  if (scan.status !== LEAKS_FOUND) {
-    return { name, status: 'not run', details: ['gitleaks could not complete the scan:', '```', scan.stderr.trim(), '```'] };
+  let findings;
+  try {
+    findings = scan.status === LEAKS_FOUND ? JSON.parse(String(scan.stdout)) : null;
+  } catch {
+    findings = null;
   }
-  const findings = JSON.parse(scan.stdout);
+  if (!Array.isArray(findings)) {
+    return { name, status: 'not run', details: ['gitleaks could not complete the scan:', '```', String(scan.stderr).trim(), '```'] };
+  }
   return {
     name,
     status: 'fail',
@@ -130,12 +113,13 @@ function render({ name, status, details }) {
 /** @param {string} fixedPoint */
 function run(fixedPoint) {
   // gitleaks scans nothing, and passes, for a range it cannot read.
-  const resolved = spawnSync('git', ['rev-parse', '--verify', '--quiet', `${fixedPoint}^{commit}`]);
+  // Hand it the resolved SHA: gitleaks also splits the range on spaces.
+  const resolved = spawnSync('git', ['rev-parse', '--verify', '--quiet', `${fixedPoint}^{commit}`], { encoding: 'utf8' });
   if (!fixedPoint || resolved.status !== 0) {
     process.stderr.write(`review-scans: fixed point "${fixedPoint ?? ''}" is not a commit in this repo.\n`);
     return 2;
   }
-  const results = [secretScan(fixedPoint), dependencyAudit()];
+  const results = [secretScan(resolved.stdout.trim()), dependencyAudit()];
   process.stdout.write(['## Scans', ...results.map(render)].join('\n\n') + '\n');
   return results.some((r) => r.status === 'fail') ? 1 : 0;
 }

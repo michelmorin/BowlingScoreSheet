@@ -2,13 +2,11 @@
 // hands its stdin (the refs being pushed) to this script.
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
+import { INSTALL_GITLEAKS, LEAKS_FOUND, scanCommits } from './gitleaks.js';
 
 // Git's all-zero object name: the ref does not exist on that side.
 const NO_COMMIT = /^0+$/;
-
-// gitleaks exits 1 on its own errors too; a distinct code tells a finding apart.
-const LEAKS_FOUND = 3;
 
 /**
  * The git log ranges gitleaks should scan for a push: one per pushed ref.
@@ -39,9 +37,7 @@ function hasCommit(sha) {
 
 const GITLEAKS_MISSING_WARNING = `
 warning: gitleaks is not installed, so this push was not scanned for secrets
-or personal data. Install it (macOS: brew install gitleaks; others:
-https://github.com/gitleaks/gitleaks#installing). CI will still scan the
-pull request.
+or personal data. ${INSTALL_GITLEAKS} CI will still scan the pull request.
 `;
 
 /**
@@ -49,24 +45,8 @@ pull request.
  * @param {string} stdin
  */
 function run(stdin) {
-  const config = fileURLToPath(new URL('../.gitleaks.toml', import.meta.url));
   for (const range of scanRanges(stdin, hasCommit)) {
-    const scan = spawnSync(
-      'gitleaks',
-      [
-        'git',
-        '--config',
-        config,
-        '--log-opts',
-        range,
-        '--exit-code',
-        String(LEAKS_FOUND),
-        '--redact',
-        '--no-banner',
-        '--verbose',
-      ],
-      { stdio: ['ignore', 'inherit', 'inherit'] },
-    );
+    const scan = scanCommits(range, ['--verbose'], { stdio: ['ignore', 'inherit', 'inherit'] });
     if (scan.error) {
       process.stderr.write(GITLEAKS_MISSING_WARNING);
       return 0;

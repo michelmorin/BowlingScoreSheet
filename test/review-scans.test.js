@@ -17,8 +17,9 @@ const hasGitleaks = spawnSync('gitleaks', ['version']).status === 0;
  * scans on the change since that base.
  * @param {Record<string, string>} files
  * @param {NodeJS.ProcessEnv} [env]
+ * @param {string} [fixedPoint] how to name the base commit; its SHA by default
  */
-function scanChange(files, env = process.env) {
+function scanChange(files, env = process.env, fixedPoint = undefined) {
   const dir = mkdtempSync(join(tmpdir(), 'review-scans-'));
   const git = (/** @type {string[]} */ ...args) =>
     spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], {
@@ -26,12 +27,12 @@ function scanChange(files, env = process.env) {
       encoding: 'utf8',
     }).stdout.trim();
   git('init', '-q');
-  git('commit', '-q', '--allow-empty', '-m', 'Base');
+  git('commit', '-q', '--allow-empty', '-m', 'Base commit');
   const base = git('rev-parse', 'HEAD');
   for (const [name, content] of Object.entries(files)) writeFileSync(join(dir, name), content);
   git('add', '.');
   git('commit', '-q', '-m', 'Change');
-  const result = spawnSync(process.execPath, [script, base], { cwd: dir, env, encoding: 'utf8' });
+  const result = spawnSync(process.execPath, [script, fixedPoint ?? base], { cwd: dir, env, encoding: 'utf8' });
   rmSync(dir, { recursive: true, force: true });
   return { status: result.status, output: result.stdout, errors: result.stderr };
 }
@@ -55,6 +56,12 @@ const gitOnlyBin = mkdtempSync(join(tmpdir(), 'review-scans-bin-'));
 symlinkSync(spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim(), join(gitOnlyBin, 'git'));
 after(() => rmSync(gitOnlyBin, { recursive: true, force: true }));
 const onlyGitOnPath = () => ({ ...process.env, PATH: gitOnlyBin });
+
+test('a fixed point with a space in it still scans the change', { skip: !hasGitleaks }, () => {
+  // gitleaks splits --log-opts on spaces, so it must be handed the resolved commit.
+  const { output } = scanChange({ 'config.js': `const token = '${FAKE_GITHUB_TOKEN}';\n` }, process.env, 'HEAD^{/Base commit}');
+  assert.match(output, /Secret and personal-data scan.*FAIL/);
+});
 
 test('a fixed point git cannot resolve stops the scans instead of passing them', () => {
   const result = spawnSync(process.execPath, [script, 'no-such-ref'], { encoding: 'utf8' });

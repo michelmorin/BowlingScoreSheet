@@ -1,6 +1,6 @@
 ---
 name: code-review
-description: "Review the changes since a fixed point (commit, branch, tag, or merge-base) along three axes: Standards (does the code follow this repo's documented coding standards?), Spec (does the code match what the originating issue/spec asked for?) and Security (what the secret scan and dependency audit miss). Runs the scans first, then the three reviews in parallel sub-agents, and reports them side by side. Use when the user wants to review a branch or a PR, or asks to \"review since X\"."
+description: "Review the changes since a fixed point (commit, branch, tag, or merge-base) along three axes: Standards (does the code follow this repo's documented coding standards?), Spec (does the code match what the originating issue/spec asked for?) and Security (is it safe?). Runs the reviews in parallel sub-agents and reports them side by side. Use when the user wants to review a branch or a PR, or asks to \"review since X\"."
 ---
 
 <!-- Project-owned: forked from mattpocock/skills@bbadaa631c37af594e5a05c9cefacd9956136b18 (skills/engineering/code-review). -->
@@ -29,7 +29,7 @@ The review covers commits only, even when the caller asks for uncommitted change
 
 ### 2. Run the scans
 
-Run `node scripts/review-scans.js <fixed-point>` from the repo root. It runs the gitleaks secret and personal-data scan on the commits since the fixed point and `npm audit` on the installed tree, and prints a `## Scans` block with one line per scan: `pass`, `FAIL (hard failure)` with the findings, or `DID NOT RUN` with the reason and how to run it. Keep that block verbatim: it opens the final report, and a scan that did not run stays in it as not run.
+Run `node scripts/review-scans.js <fixed-point>` from the repo root. It runs the gitleaks secret and personal-data scan on the commits since the fixed point and `npm audit` on the installed tree, and prints a `## Scans` block with a verdict per scan. Keep that block verbatim for step 6, a scan that did not run included.
 
 Exit 1 means a scan found something; the review still continues, so the sub-agents' findings reach the user too. Exit 2 means the fixed point did not resolve: stop, as in step 1.
 
