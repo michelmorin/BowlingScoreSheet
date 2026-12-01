@@ -1,4 +1,5 @@
 #!/bin/sh
 # Scan the commits being pushed for secrets and personal data (#42).
-# `npm install` points git at this directory (the "prepare" script).
+# `npm install` points git at this directory (the "prepare" script), which
+# replaces .git/hooks: put any personal hook here too, or chain it.
 exec node "$(git rev-parse --show-toplevel)/scripts/pre-push.js" "$@"

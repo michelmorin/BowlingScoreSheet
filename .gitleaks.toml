@@ -28,6 +28,8 @@ regexes = [
   '''(?i)@users\.noreply\.github\.com$''',
   # RFC 2606 reserved domains, used in tests and examples.
   '''(?i)@example\.(?:com|org|net)$''',
+  # High-density image names (icon@2x.png), not addresses.
+  '''(?i)@\d+x\.(?:png|jpe?g|webp|gif|svg|avif)$''',
 ]
 
 [[rules]]

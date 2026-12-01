@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const config = fileURLToPath(new URL('../.gitleaks.toml', import.meta.url));
-const skip = spawnSync('gitleaks', ['version']).status !== 0;
+const hasGitleaks = spawnSync('gitleaks', ['version']).status === 0;
 
 /**
  * The rule ids gitleaks reports for a file holding `text`.
@@ -34,25 +34,26 @@ function findings(text) {
 // does not itself trip the scan.
 const at = '@';
 
-test('an AWS access key is flagged', { skip }, () => {
+test('an AWS access key is flagged', { skip: !hasGitleaks }, () => {
   assert.notDeepEqual(findings(`key = "AKIA${'QZ7HXK2LMV4NB8RT'}"\n`), []);
 });
 
-test('a private email address is flagged', { skip }, () => {
+test('a private email address is flagged', { skip: !hasGitleaks }, () => {
   assert.deepEqual(findings(`Contact: jane.doe${at}gmail.com\n`), ['email-address']);
 });
 
-test('noreply and example addresses are allowed', { skip }, () => {
+test('noreply and example addresses are allowed', { skip: !hasGitleaks }, () => {
   const text = [
     `Co-Authored-By: Claude <noreply${at}anthropic.com>`,
     `Co-authored-by: someone <12345+someone${at}users.noreply.github.com>`,
     `git -c user.email=test${at}example.com commit`,
     `"email": "player${at}example.org"`,
+    `<img src="icon${at}2x.png" srcset="logo${at}3x.webp 3x">`,
   ].join('\n');
   assert.deepEqual(findings(text), []);
 });
 
-test('phone numbers are flagged', { skip }, () => {
+test('phone numbers are flagged', { skip: !hasGitleaks }, () => {
   const phones = [
     ['(514)', '555-0123'].join(' '),
     ['514', '555', '0123'].join('-'),
@@ -65,7 +66,7 @@ test('phone numbers are flagged', { skip }, () => {
   }
 });
 
-test('dates, scores, versions and numbers in code are not phone numbers', { skip }, () => {
+test('dates, scores, versions and numbers in code are not phone numbers', { skip: !hasGitleaks }, () => {
   const text = [
     'date: 2026-12-01, time 18:30:00',
     'scores: 180 205 231 450',

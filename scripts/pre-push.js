@@ -12,21 +12,22 @@ const LEAKS_FOUND = 3;
 
 /**
  * The git log ranges gitleaks should scan for a push: one per pushed ref.
+ * A new branch scans what no remote-tracking branch has yet: all remotes,
+ * not just the one pushed to, since a push to a bare URL names no remote.
  * @param {string} stdin git's pre-push input, `<local ref> <local sha> <remote ref> <remote sha>` per line
- * @param {string} remote the remote's name
  * @returns {string[]}
  */
-export function scanRanges(stdin, remote) {
+export function scanRanges(stdin) {
   return stdin
     .split('\n')
     .map((line) => line.trim().split(/\s+/))
     .filter(([, localSha]) => localSha && !NO_COMMIT.test(localSha))
     .map(([, localSha, , remoteSha]) =>
-      NO_COMMIT.test(remoteSha) ? `${localSha} --not --remotes=${remote}` : `${remoteSha}..${localSha}`,
+      NO_COMMIT.test(remoteSha) ? `${localSha} --not --remotes` : `${remoteSha}..${localSha}`,
     );
 }
 
-const MISSING = `
+const GITLEAKS_MISSING_WARNING = `
 warning: gitleaks is not installed, so this push was not scanned for secrets
 or personal data. Install it (macOS: brew install gitleaks; others:
 https://github.com/gitleaks/gitleaks#installing). CI will still scan the
@@ -36,11 +37,10 @@ pull request.
 /**
  * Scan each pushed range; return the exit code for git (non-zero blocks).
  * @param {string} stdin
- * @param {string} remote
  */
-function run(stdin, remote) {
+function run(stdin) {
   const config = fileURLToPath(new URL('../.gitleaks.toml', import.meta.url));
-  for (const range of scanRanges(stdin, remote)) {
+  for (const range of scanRanges(stdin)) {
     const scan = spawnSync(
       'gitleaks',
       [
@@ -58,7 +58,7 @@ function run(stdin, remote) {
       { stdio: ['ignore', 'inherit', 'inherit'] },
     );
     if (scan.error) {
-      process.stderr.write(MISSING);
+      process.stderr.write(GITLEAKS_MISSING_WARNING);
       return 0;
     }
     if (scan.status === LEAKS_FOUND) {
@@ -78,5 +78,5 @@ function run(stdin, remote) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.exitCode = run(readFileSync(0, 'utf8'), process.argv[2] ?? 'origin');
+  process.exitCode = run(readFileSync(0, 'utf8'));
 }

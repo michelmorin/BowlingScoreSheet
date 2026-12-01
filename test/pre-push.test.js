@@ -16,17 +16,17 @@ const NONE = '0'.repeat(40);
 
 test('an update to an existing branch scans the commits the remote lacks', () => {
   const stdin = `refs/heads/feature ${LOCAL} refs/heads/feature ${REMOTE}\n`;
-  assert.deepEqual(scanRanges(stdin, 'origin'), [`${REMOTE}..${LOCAL}`]);
+  assert.deepEqual(scanRanges(stdin), [`${REMOTE}..${LOCAL}`]);
 });
 
-test('a new branch scans the commits no branch on that remote has yet', () => {
+test('a new branch scans the commits no remote branch has yet', () => {
   const stdin = `refs/heads/feature ${LOCAL} refs/heads/feature ${NONE}\n`;
-  assert.deepEqual(scanRanges(stdin, 'origin'), [`${LOCAL} --not --remotes=origin`]);
+  assert.deepEqual(scanRanges(stdin), [`${LOCAL} --not --remotes`]);
 });
 
 test('deleting a remote branch publishes nothing, so there is nothing to scan', () => {
   const stdin = `(delete) ${NONE} refs/heads/feature ${REMOTE}\n`;
-  assert.deepEqual(scanRanges(stdin, 'origin'), []);
+  assert.deepEqual(scanRanges(stdin), []);
 });
 
 test('without gitleaks installed, the push goes through with a warning', () => {
