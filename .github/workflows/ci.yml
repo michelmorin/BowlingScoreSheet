@@ -1,6 +1,7 @@
-# Check every pull request before it can reach main: tests (including the
-# ADR-0002 no-innerHTML guard), type check and build, plus a secret and
-# personal-data scan. deploy.yml only runs after merge.
+# Check every pull request before it can reach main: dependency audit, tests
+# (including the ADR-0002 no-innerHTML guard), type check and build, plus a
+# secret and personal-data scan. CodeQL runs in codeql.yml. deploy.yml only
+# runs after merge.
 name: CI
 
 on:
@@ -23,6 +24,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # #43: fail on any known vulnerability in the installed tree, dev
+      # dependencies included (they run here and on developers' machines).
+      - name: npm audit
+        run: npm audit
       - run: npm test
       - run: npm run typecheck
       - run: npm run build
