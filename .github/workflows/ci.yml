@@ -1,6 +1,7 @@
-# Check every pull request before it can reach main: tests (including the
-# ADR-0002 no-innerHTML guard), type check and build. deploy.yml only runs
-# after merge.
+# Check every pull request before it can reach main: dependency audit, tests
+# (including the ADR-0002 no-innerHTML guard), type check and build, plus a
+# secret and personal-data scan. CodeQL runs in codeql.yml. deploy.yml only
+# runs after merge.
 name: CI
 
 on:
@@ -23,6 +24,45 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # #43: fail on any known vulnerability in the installed tree, dev
+      # dependencies included (they run here and on developers' machines).
+      - name: npm audit
+        run: npm audit
       - run: npm test
       - run: npm run typecheck
       - run: npm run build
+
+  # #42: block secrets and personal data in the commits this PR adds, with the
+  # same .gitleaks.toml as the pre-push hook.
+  secrets:
+    runs-on: ubuntu-latest
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Install gitleaks
+        run: |
+          tarball="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${tarball}"
+          echo "${GITLEAKS_SHA256}  ${tarball}" | sha256sum -c -
+          tar -xzf "${tarball}" -C "${RUNNER_TEMP}" gitleaks
+          echo "${RUNNER_TEMP}" >> "$GITHUB_PATH"
+      - name: Scan the commits this PR adds
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # gitleaks scans nothing, and passes, for a range it cannot read
+          # (e.g. a base commit gone after a force push), so check it first.
+          for sha in "$BASE" "$HEAD"; do
+            git cat-file -e "${sha}^{commit}" || { echo "::error::commit $sha is not in the checkout; cannot scan this PR"; exit 1; }
+          done
+          gitleaks git --config .gitleaks.toml --redact --no-banner --verbose --log-opts "${BASE}..${HEAD}"
+      - name: Test the scan's rules and the pre-push hook
+        run: node --test test/gitleaks-config.test.js test/pre-push.test.js

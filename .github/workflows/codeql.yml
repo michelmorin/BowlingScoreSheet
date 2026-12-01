@@ -1,0 +1,44 @@
+# #43: CodeQL code scanning for our own JavaScript, so vulnerable patterns
+# (DOM-based XSS from an imported Score File, unsafe URL handling, ...) show
+# up as pull request annotations. Runs on every pull request, on pushes to
+# main, and weekly so new queries reach unchanged code.
+name: CodeQL
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 5 * * 1'
+
+# A newer PR push cancels an older one. A main analysis is never cancelled
+# once running, since it is the baseline PR results are compared against
+# (though a newer main run can still replace one that is only queued).
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: javascript-typescript
+          # The shipped code and the dev tooling; not dependencies or build output.
+          config: |
+            paths:
+              - src
+              - scripts
+              - index.html
+              - vite.config.js
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:javascript-typescript

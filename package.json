@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "node --test",
     "typecheck": "tsc -p jsconfig.json",
-    "screenshot": "node scripts/screenshot.js"
+    "screenshot": "node scripts/screenshot.js",
+    "prepare": "git config core.hooksPath .githooks || exit 0"
   },
   "devDependencies": {
     "typescript": "7.0.2",
