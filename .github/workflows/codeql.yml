@@ -11,8 +11,9 @@ on:
   schedule:
     - cron: '23 5 * * 1'
 
-# A newer PR push supersedes an older one, but every main analysis finishes:
-# it is the baseline PR results are compared against.
+# A newer PR push cancels an older one. A main analysis is never cancelled
+# once running, since it is the baseline PR results are compared against
+# (though a newer main run can still replace one that is only queued).
 concurrency:
   group: codeql-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

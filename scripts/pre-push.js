@@ -1,5 +1,5 @@
 // Pre-push secret and PII scan (#42). Git runs .githooks/pre-push, which
-// hands its arguments and stdin to this script.
+// hands its stdin (the refs being pushed) to this script.
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -14,17 +14,27 @@ const LEAKS_FOUND = 3;
  * The git log ranges gitleaks should scan for a push: one per pushed ref.
  * A new branch scans what no remote-tracking branch has yet: all remotes,
  * not just the one pushed to, since a push to a bare URL names no remote.
+ * So does a push over a remote commit this repo never fetched (a force push),
+ * since gitleaks scans nothing, and passes, for a range it cannot read.
  * @param {string} stdin git's pre-push input, `<local ref> <local sha> <remote ref> <remote sha>` per line
+ * @param {(sha: string) => boolean} [hasCommit] whether this repo has that commit
  * @returns {string[]}
  */
-export function scanRanges(stdin) {
+export function scanRanges(stdin, hasCommit = () => true) {
   return stdin
     .split('\n')
     .map((line) => line.trim().split(/\s+/))
     .filter(([, localSha]) => localSha && !NO_COMMIT.test(localSha))
     .map(([, localSha, , remoteSha]) =>
-      NO_COMMIT.test(remoteSha) ? `${localSha} --not --remotes` : `${remoteSha}..${localSha}`,
+      NO_COMMIT.test(remoteSha) || !hasCommit(remoteSha)
+        ? `${localSha} --not --remotes`
+        : `${remoteSha}..${localSha}`,
     );
+}
+
+/** @param {string} sha */
+function hasCommit(sha) {
+  return spawnSync('git', ['cat-file', '-e', `${sha}^{commit}`], { stdio: 'ignore' }).status === 0;
 }
 
 const GITLEAKS_MISSING_WARNING = `
@@ -40,7 +50,7 @@ pull request.
  */
 function run(stdin) {
   const config = fileURLToPath(new URL('../.gitleaks.toml', import.meta.url));
-  for (const range of scanRanges(stdin)) {
+  for (const range of scanRanges(stdin, hasCommit)) {
     const scan = spawnSync(
       'gitleaks',
       [

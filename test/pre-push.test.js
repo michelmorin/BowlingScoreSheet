@@ -30,7 +30,7 @@ test('deleting a remote branch publishes nothing, so there is nothing to scan', 
 });
 
 test('without gitleaks installed, the push goes through with a warning', () => {
-  const result = spawnSync(process.execPath, [hook, 'origin', 'url'], {
+  const result = spawnSync(process.execPath, [hook], {
     input: `refs/heads/feature ${LOCAL} refs/heads/feature ${REMOTE}\n`,
     env: { PATH: '' },
     encoding: 'utf8',
@@ -46,8 +46,9 @@ const hasGitleaks = spawnSync('gitleaks', ['version']).status === 0;
 /**
  * Push a commit holding `files` from a scratch repo through the hook.
  * @param {Record<string, string>} files
+ * @param {string} remoteSha the remote branch's commit, as git reports it
  */
-function pushThroughHook(files) {
+function pushThroughHook(files, remoteSha = NONE) {
   const dir = mkdtempSync(join(tmpdir(), 'pre-push-'));
   const git = (/** @type {string[]} */ ...args) =>
     spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], {
@@ -59,9 +60,9 @@ function pushThroughHook(files) {
   git('add', '.');
   git('commit', '-q', '-m', 'Add files');
   const sha = git('rev-parse', 'HEAD');
-  const result = spawnSync(process.execPath, [hook, 'origin', 'url'], {
+  const result = spawnSync(process.execPath, [hook], {
     cwd: dir,
-    input: `refs/heads/main ${sha} refs/heads/main ${NONE}\n`,
+    input: `refs/heads/main ${sha} refs/heads/main ${remoteSha}\n`,
     encoding: 'utf8',
   });
   rmSync(dir, { recursive: true, force: true });
@@ -78,4 +79,13 @@ test('a push adding a GitHub token is blocked, naming the file and rule', { skip
   assert.match(output, /config\.js/);
   assert.match(output, /github-pat/);
   assert.doesNotMatch(output, new RegExp(FAKE_GITHUB_TOKEN), 'the secret itself is redacted');
+});
+
+test('a push over a remote commit never fetched is still scanned', { skip: !hasGitleaks }, () => {
+  // A force push over a branch someone else updated: git names a remote commit
+  // this repo does not have, so a remote..local range cannot be read.
+  const unfetched = 'c'.repeat(40);
+  const { status, output } = pushThroughHook({ 'config.js': `const token = '${FAKE_GITHUB_TOKEN}';\n` }, unfetched);
+  assert.notEqual(status, 0);
+  assert.match(output, /github-pat/);
 });

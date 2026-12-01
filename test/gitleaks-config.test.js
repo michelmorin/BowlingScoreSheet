@@ -60,6 +60,7 @@ test('phone numbers are flagged', { skip: !hasGitleaks }, () => {
     ['514', '555', '0123'].join('.'),
     ['+1', '514', '555', '0123'].join(' '),
     ['+33', '6', '12', '34', '56', '78'].join(' '),
+    ['+33', '612345678'].join(''),
   ];
   for (const phone of phones) {
     assert.deepEqual(findings(`Call ${phone}\n`), ['phone-number'], phone);
@@ -74,6 +75,9 @@ test('dates, scores, versions and numbers in code are not phone numbers', { skip
     'const MAX = 1234567890;',
     '<path d="M12 2 L22 12 L12 22"/>',
     'commit 36918b5 bea2687',
+    'series: 800 600 1200, totals 300 200 1000',
+    'counts +1 2 3 4 and +1.2.3.4',
+    'version 1.0.0+20130313144700',
   ].join('\n');
   assert.deepEqual(findings(text), []);
 });
