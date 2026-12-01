@@ -64,5 +64,5 @@ jobs:
             git cat-file -e "${sha}^{commit}" || { echo "::error::commit $sha is not in the checkout; cannot scan this PR"; exit 1; }
           done
           gitleaks git --config .gitleaks.toml --redact --no-banner --verbose --log-opts "${BASE}..${HEAD}"
-      - name: Test the scan's rules and the pre-push hook
-        run: node --test test/gitleaks-config.test.js test/pre-push.test.js
+      - name: Test the scan's rules, the pre-push hook and the review scans
+        run: node --test test/gitleaks-config.test.js test/pre-push.test.js test/review-scans.test.js
