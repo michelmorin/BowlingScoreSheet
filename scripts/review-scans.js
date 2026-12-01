@@ -5,7 +5,8 @@
 //
 //   node scripts/review-scans.js <fixed-point>
 import { spawnSync } from 'node:child_process';
-import { INSTALL_GITLEAKS, LEAKS_FOUND, scanCommits } from './gitleaks.js';
+import { pathToFileURL } from 'node:url';
+import { INSTALL_GITLEAKS, LEAKS_FOUND, MERGE_DIFFS, scanCommits } from './gitleaks.js';
 
 /**
  * @typedef {object} ScanResult
@@ -22,6 +23,11 @@ import { INSTALL_GITLEAKS, LEAKS_FOUND, scanCommits } from './gitleaks.js';
 function secretScan(base) {
   const name = 'Secret and personal-data scan (gitleaks)';
   const range = `${base}..HEAD`;
+  // gitleaks passes a range with no commits in it, having scanned nothing.
+  const commits = spawnSync('git', ['rev-list', '--count', range], { encoding: 'utf8' });
+  if (commits.status !== 0 || Number(commits.stdout.trim()) === 0) {
+    return { name, status: 'not run', details: [`No commits in \`${range}\` to scan: is the fixed point behind HEAD?`] };
+  }
   const scan = scanCommits(range, ['--log-level', 'error', '--report-format', 'json', '--report-path', '-'], {
     encoding: 'utf8',
   });
@@ -31,7 +37,7 @@ function secretScan(base) {
       status: 'not run',
       details: [
         `gitleaks is not installed. ${INSTALL_GITLEAKS} Then run the scan from the repo root:`,
-        `\`gitleaks git --config .gitleaks.toml --log-opts "${range}" --redact --verbose\``,
+        `\`gitleaks git --config .gitleaks.toml --log-opts "${MERGE_DIFFS} ${range}" --redact --verbose\``,
       ],
     };
   }
@@ -114,8 +120,9 @@ function render({ name, status, details }) {
 function run(fixedPoint) {
   // gitleaks scans nothing, and passes, for a range it cannot read.
   // Hand it the resolved SHA: gitleaks also splits the range on spaces.
-  const resolved = spawnSync('git', ['rev-parse', '--verify', '--quiet', `${fixedPoint}^{commit}`], { encoding: 'utf8' });
-  if (!fixedPoint || resolved.status !== 0) {
+  const resolved =
+    fixedPoint && spawnSync('git', ['rev-parse', '--verify', '--quiet', `${fixedPoint}^{commit}`], { encoding: 'utf8' });
+  if (!resolved || resolved.status !== 0) {
     process.stderr.write(`review-scans: fixed point "${fixedPoint ?? ''}" is not a commit in this repo.\n`);
     return 2;
   }
@@ -124,4 +131,6 @@ function run(fixedPoint) {
   return results.some((r) => r.status === 'fail') ? 1 : 0;
 }
 
-process.exitCode = run(process.argv[2]);
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  process.exitCode = run(process.argv[2]);
+}

@@ -25,4 +25,6 @@ If nothing in the diff touches an item, say "no findings". Under 400 words.
 
 **Secrets and personal data the scanner missed.** `.gitleaks.toml` catches tokens, emails and phone numbers. Look for what it can't: real names, addresses, real scores tied to a named person, in fixtures, tests, docs, screenshots or commit messages. Test data uses invented names and `example.com`.
 
+**Loosening the scan itself.** The secret scan runs with the `.gitleaks.toml` at HEAD, so a change that weakens it is scanned under its own weaker rules and passes. Flag any change to `.gitleaks.toml` (a widened allowlist, a rule removed or narrowed), a new `.gitleaksignore`, and new `gitleaks:allow` comments; each needs a reason in the change, and without one it's a hard failure.
+
 **CI and workflows.** For changes under `.github/`: `permissions` widened beyond `contents: read` without a reason; untrusted input (`github.event.pull_request.title`, `.body`, `.head.ref`, issue or comment text) interpolated with `${{ }}` straight into a `run:` step instead of passed through `env:`; `pull_request_target` or `workflow_run` triggers; actions not pinned to a version tag or SHA; a check removed or made non-blocking (`continue-on-error`, a dropped `npm audit` or gitleaks step).
