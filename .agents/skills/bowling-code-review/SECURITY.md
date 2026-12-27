@@ -11,7 +11,7 @@ Report each finding with the file and hunk, the checklist item, and the ADR or r
 - **Hard failure**: the diff breaks an ADR or plainly opens a hole (an untrusted value reaches `innerHTML`, the CSP gains `'unsafe-inline'`, a runtime dependency is added, a workflow interpolates untrusted input into `run:`).
 - **Judgement call**: a risk that depends on context you can't settle from the diff.
 
-If nothing in the diff touches an item, say "no findings". Under 400 words.
+If nothing in the diff touches an item, say "no findings".
 
 ## Checklist
 
