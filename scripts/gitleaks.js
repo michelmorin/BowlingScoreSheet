@@ -1,5 +1,5 @@
 // The secret and personal-data scan (#42), shared by the pre-push hook
-// (scripts/pre-push.js) and /code-review's scans (scripts/review-scans.js).
+// (scripts/pre-push.js) and /bowling-code-review's scans (scripts/review-scans.js).
 // CI runs the same .gitleaks.toml in ci.yml.
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';

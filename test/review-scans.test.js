@@ -1,4 +1,4 @@
-// #44: /code-review runs the secret scan and the dependency audit on the
+// #44: /bowling-code-review runs the secret scan and the dependency audit on the
 // change before its sub-agents start, and puts the result at the top of the
 // report.
 import { after, test } from 'node:test';

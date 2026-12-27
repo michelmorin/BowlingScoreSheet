@@ -1,5 +1,5 @@
 ---
-name: implement
+name: bowling-implement
 description: "Implement a piece of work based on a spec or set of tickets."
 disable-model-invocation: true
 ---
@@ -20,4 +20,4 @@ Run `npm run typecheck` regularly, single test files regularly, and the full tes
 
 Once done, commit all your work to the feature branch, new files included, until `git status --porcelain` prints nothing. Name the spec source in the commit message. If the full test suite still fails, commit anyway, say so in the commit message, and tell the user which tests fail.
 
-Then call the Skill tool with "code-review", passing the fixed point and the spec source. Fix what the review finds, run `npm run typecheck` and the full test suite again, and commit the fixes as follow-up commits.
+Then call the Skill tool with "bowling-code-review", passing the fixed point and the spec source. Fix what the review finds, run `npm run typecheck` and the full test suite again, and commit the fixes as follow-up commits.
