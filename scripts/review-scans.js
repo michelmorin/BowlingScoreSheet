@@ -1,4 +1,4 @@
-// The scans /code-review runs before its sub-agents (#44): the secret and
+// The scans /bowling-code-review runs before its sub-agents (#44): the secret and
 // personal-data scan from #42 on the commits since the fixed point, then the
 // dependency audit from #43. Prints a markdown "Scans" block for the top of
 // the review report.

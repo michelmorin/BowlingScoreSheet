@@ -1,5 +1,5 @@
 ---
-name: code-review
+name: bowling-code-review
 description: "Review the changes since a fixed point (commit, branch, tag, or merge-base) along three axes: Standards (does the code follow this repo's documented coding standards?), Spec (does the code match what the originating issue/spec asked for?) and Security (is it safe?). Runs the reviews in parallel sub-agents and reports them side by side. Use when the user wants to review a branch or a PR, or asks to \"review since X\"."
 ---
 
